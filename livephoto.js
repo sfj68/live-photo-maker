@@ -81,7 +81,7 @@ export async function buildLiveMov(blob, { uuid, coverSeconds = 0 }) {
   const shift = o => { const m = moves.find(m => o >= m.start && o < m.end); return m ? o + m.delta : o; };
 
   // Walk moov: patch chunk offsets in place, collect info
-  let movieTimescale = 600, movieDuration = 0, nextTrackOff = -1, maxTrackId = 0;
+  let movieTimescale = 600, movieDuration = 0, nextTrackOff = -1, maxTrackId = 0, videoTrackId = 0, curTrack = 0;
   const kids = children(moov, 8, moov.length);
   const walk = (start, end) => {
     for (const b of children(moov, start, end)) {
@@ -89,7 +89,12 @@ export async function buildLiveMov(blob, { uuid, coverSeconds = 0 }) {
       if (['trak', 'mdia', 'minf', 'stbl'].includes(b.type)) walk(body, b.start + b.size);
       else if (b.type === 'tkhd') {
         const v = moov[body];
-        maxTrackId = Math.max(maxTrackId, dv.getUint32(body + (v === 1 ? 20 : 12)));
+        curTrack = dv.getUint32(body + (v === 1 ? 20 : 12));
+        maxTrackId = Math.max(maxTrackId, curTrack);
+        moov[body + 3] |= 0x0f; // enabled | in movie | in preview | in poster
+      } else if (b.type === 'hdlr') {
+        const sub = String.fromCharCode(...moov.subarray(body + 8, body + 12));
+        if (sub === 'vide' && !videoTrackId) videoTrackId = curTrack;
       } else if (b.type === 'stco') {
         const n = dv.getUint32(body + 4);
         for (let i = 0; i < n; i++) { const p = body + 8 + 4 * i; const nv = shift(dv.getUint32(p)); if (nv > 0xffffffff) throw new Error('Video too large'); dv.setUint32(p, nv); }
@@ -118,7 +123,7 @@ export async function buildLiveMov(blob, { uuid, coverSeconds = 0 }) {
   parts.push(metaMdat); cur += metaMdat.length;
 
   // still-image-time track
-  const ts = 600, frame = 20; // media timescale 600, sample lasts 1/30 s
+  const ts = 600, frame = 1; // media timescale 600, sample lasts one tick (as iPhones write it)
   const coverMovie = Math.round(coverSeconds * movieTimescale);
   const frameMovie = Math.max(1, Math.round(frame / ts * movieTimescale));
   const elst = [];
@@ -128,14 +133,15 @@ export async function buildLiveMov(blob, { uuid, coverSeconds = 0 }) {
   const matrix = [u32(0x10000), u32(0), u32(0), u32(0), u32(0x10000), u32(0), u32(0), u32(0), u32(0x40000000)];
   const keyId = u32(1);
   const trak = box('trak',
-    fullbox('tkhd', 0, 1, u32(0), u32(0), u32(trackId), u32(0), u32(trackDur), u32(0), u32(0), u16(0), u16(0), u16(0), u16(0), matrix, u32(0), u32(0)),
+    fullbox('tkhd', 0, 0x0f, u32(0), u32(0), u32(trackId), u32(0), u32(trackDur), u32(0), u32(0), u16(0), u16(0), u16(0), u16(0), matrix, u32(0), u32(0)),
     box('edts', fullbox('elst', 0, 0, u32(elst.length), elst.map(([d, t]) => [u32(d), i32(t), u16(1), u16(0)]))),
+    videoTrackId ? box('tref', box('cdsc', u32(videoTrackId))) : [],
     box('mdia',
       fullbox('mdhd', 0, 0, u32(0), u32(0), u32(ts), u32(frame), u16(0x55c4), u16(0)),
-      fullbox('hdlr', 0, 0, 'mhlr', 'meta', u32(0), u32(0), u32(0), u8(19), 'Core Media Metadata'),
+      fullbox('hdlr', 0, 0, 'mhlr', 'meta', u32(0), u32(0), u32(0), u8(0)),
       box('minf',
-        fullbox('nmhd', 0, 0),
-        box('dinf', fullbox('dref', 0, 0, u32(1), fullbox('url ', 0, 1))),
+        box('gmhd', fullbox('gmin', 0, 0, u16(0x40), u16(0x8000), u16(0x8000), u16(0x8000), u16(0), u16(0))),
+        box('dinf', fullbox('dref', 0, 0, u32(1), fullbox('alis', 0, 1))),
         box('stbl',
           fullbox('stsd', 0, 0, u32(1),
             box('mebx', new Uint8Array(6), u16(1),
@@ -148,10 +154,11 @@ export async function buildLiveMov(blob, { uuid, coverSeconds = 0 }) {
           fullbox('stco', 0, 0, u32(1), u32(sampleOffset))))));
 
   // Movie-level metadata: replace any existing moov/meta with the content identifier
+  const created = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
   const meta = box('meta',
     fullbox('hdlr', 0, 0, u32(0), 'mdta', u32(0), u32(0), u32(0), u8(0)),
-    fullbox('keys', 0, 0, u32(1), box('mdta', 'com.apple.quicktime.content.identifier')),
-    box('ilst', box(u32(1), box('data', u32(1), u32(0), uuid))));
+    fullbox('keys', 0, 0, u32(2), box('mdta', 'com.apple.quicktime.content.identifier'), box('mdta', 'com.apple.quicktime.creationdate')),
+    box('ilst', box(u32(1), box('data', u32(1), u32(0), uuid)), box(u32(2), box('data', u32(1), u32(0), created))));
 
   const kept = kids.filter(b => b.type !== 'meta').map(b => moov.subarray(b.start, b.start + b.size));
   const newMoov = box('moov', kept, trak, meta);
@@ -167,10 +174,12 @@ export function addAppleExif(jpeg, uuid, width = 0, height = 0) {
   const mnIfdLen = 2 + 2 * 12 + 4;
   const idOff = mnHead.length + mnIfdLen;
   const mn = concat([mnHead, u16(2),
-    u16(0x0001), u16(9), u32(1), u32(14), // MakerNoteVersion (SLONG)
+    u16(0x0001), u16(9), u32(1), u32(11), // MakerNoteVersion (SLONG)
     u16(0x0011), u16(2), u32(id.length), u32(idOff), // ContentIdentifier (ASCII)
     u32(0), id]);
-  const mnPad = mn.length % 2 ? concat([mn, u8(0)]) : mn;
+  // iPhones write a 1568-byte MakerNote; ImageIO is reported to ignore very small ones
+  const mnFull = new Uint8Array(Math.max(1568, mn.length + (mn.length % 2))); mnFull.set(mn);
+  const mnPad = mnFull;
   // TIFF
   const make = concat(['Apple', u8(0)]);
   const ifd0Off = 8, ifd0Len = 2 + 2 * 12 + 4;
@@ -184,7 +193,7 @@ export function addAppleExif(jpeg, uuid, width = 0, height = 0) {
     make,
     u16(5),
     u16(0x9000), u16(7), u32(4), '0231', // ExifVersion
-    u16(0x927c), u16(7), u32(mn.length), u32(mnOff), // MakerNote
+    u16(0x927c), u16(7), u32(mnFull.length), u32(mnOff), // MakerNote
     u16(0xa001), u16(3), u32(1), u16(1), u16(0), // ColorSpace sRGB
     u16(0xa002), u16(4), u32(1), u32(width), // PixelXDimension
     u16(0xa003), u16(4), u32(1), u32(height), // PixelYDimension

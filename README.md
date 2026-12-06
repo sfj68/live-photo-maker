@@ -18,3 +18,7 @@ A Live Photo is a JPEG and a QuickTime MOV that share a content identifier:
 node test/build-test.mjs   # needs fixture videos in test/fixtures (see script)
 exiftool -ee -ContentIdentifier -StillImageTime out.mov
 ```
+
+## Credits
+
+Atom layout cross-checked against [efella/LivePhoto](https://github.com/efella/LivePhoto) (MIT): 1568-byte MakerNote, `gmhd` media header, `tref/cdsc` link to the video track, one-tick still-image-time sample, track flags 0xF.
