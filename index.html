@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Photo save test</title>
+<style>
+/* VOICE: a calm field-test sheet. IDEA: a lab checklist you fill in on the phone.
+   PICTURE: your own clip, large, with the cover frame marked. COLOUR: white, ink, one blue for actions.
+   TYPE: system UI, four sizes. LAYOUT: one column, steps top to bottom. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111315);--ink:light-dark(#15181c,#eef0f2);--muted:light-dark(#5d6670,#9aa4ae);--line:light-dark(#e3e6ea,#2a2f35);--card:light-dark(#f5f7f9,#1a1d21);--act:light-dark(#0a66d8,#4b9bff);--ok:light-dark(#137a3a,#4cc27a);--bad:light-dark(#b42318,#ff7a6e)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+main{max-width:640px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:30px;line-height:1.1;margin:8px 0 6px}
+h2{font-size:20px;margin:28px 0 8px}
+p{margin:6px 0}.muted{color:var(--muted);font-size:15px}
+.step{border-top:1px solid var(--line);padding-top:6px}
+button,.btn,label.pick{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;border:0;border-radius:14px;background:var(--act);color:#fff;font:600 17px/1.2 inherit;margin:10px 0;cursor:pointer;text-decoration:none;padding:0 16px;text-align:center}
+button.sec,.btn.sec{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+button:disabled{opacity:.45}
+button:focus-visible,.btn:focus-visible,label.pick:focus-within{outline:3px solid var(--act);outline-offset:3px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+video{width:100%;max-height:60vh;border-radius:14px;background:#000;display:block}
+input[type=range]{width:100%;height:44px}
+.row{display:flex;justify-content:space-between;gap:12px;font-size:15px;color:var(--muted)}
+.status{font-size:15px;padding:10px 12px;border-radius:10px;background:var(--card);margin:10px 0}
+.status.err{color:var(--bad)}.status.good{color:var(--ok)}
+ol{padding-left:22px;margin:6px 0}li{margin:4px 0}
+.test{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 14px 6px;margin:12px 0}
+.test h3{margin:0 0 4px;font-size:17px}
+.verdict{display:flex;gap:8px;margin:8px 0}
+.verdict button{min-height:44px;margin:0;font-size:15px}
+.verdict button[aria-pressed=true]{background:var(--act);color:#fff}
+pre{white-space:pre-wrap;word-break:break-word;font-size:13px;background:var(--card);padding:12px;border-radius:10px;border:1px solid var(--line)}
+img.cover{width:96px;border-radius:10px;border:1px solid var(--line);float:right;margin:0 0 8px 12px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Live Photo save test</h1>
+<p class="muted">Turns a short video into a Live Photo on this phone, then tries three ways to save it. Nothing is uploaded. Best with a 1 to 3 second clip with a clear subject (a person, pet or object), so Messages can make a sticker from it.</p>
+
+<section class="step">
+<h2>1. Pick a short video</h2>
+<label class="pick">Choose video<input id="file" type="file" accept="video/*"></label>
+<div id="pickInfo" class="muted"></div>
+</section>
+
+<section class="step" id="coverStep" hidden>
+<h2>2. Choose the cover frame</h2>
+<video id="vid" playsinline muted controls preload="auto"></video>
+<input id="cover" type="range" min="0" max="0" step="0.01" value="0" aria-label="Cover frame time">
+<div class="row"><span>Cover at <b id="coverLabel">0.00 s</b></span><span>First frame is the safest</span></div>
+<button id="build">Make Live Photo</button>
+<div id="buildStatus" class="status" hidden></div>
+</section>
+
+<section class="step" id="saveStep" hidden>
+<h2>3. Try each save method</h2>
+<img id="coverImg" class="cover" alt="Cover frame">
+<p class="muted">After each one, open Photos. A Live Photo shows a LIVE badge at the top left and moves when you press and hold it. Delete the result before trying the next method.</p>
+
+<div class="test" id="tA">
+<h3>A. Share sheet (no zip)</h3>
+<p class="muted">Tap below, then choose <b>Save 2 Items</b>.</p>
+<button id="shareBoth">Share photo + video</button>
+<div class="verdict" data-t="A"></div>
+</div>
+
+<div class="test" id="tB">
+<h3>B. Zip through Files</h3>
+<ol class="muted"><li>Tap below and download.</li><li>In Files, open Downloads and tap the zip to unpack it.</li><li>Open the folder, tap Select, select the photo and the video, tap Share, then Save 2 Items. If you see a single .pvt item instead, tap it and choose Save to Photos.</li></ol>
+<a id="zipLink" class="btn sec" download>Download .pvt zip</a>
+<div class="verdict" data-t="B"></div>
+</div>
+
+<div class="test" id="tC">
+<h3>C. Share sheet, one at a time (control)</h3>
+<p class="muted">Expected to give a separate photo and video. This checks the test itself.</p>
+<button id="shareImg" class="sec">Share photo only</button>
+<button id="shareMov" class="sec">Share video only</button>
+<div class="verdict" data-t="C"></div>
+</div>
+
+<h2>4. Sticker check</h2>
+<ol class="muted"><li>Open Messages and any conversation.</li><li>Tap +, then Stickers, then the large +.</li><li>Tap Live, pick the new Live Photo, tap Add Sticker.</li></ol>
+<div class="test"><h3>Did the sticker move?</h3><div class="verdict" data-t="Sticker"></div></div>
+
+<h2>5. Send me the results</h2>
+<p class="muted">Copy this and paste it in our chat.</p>
+<pre id="report"></pre>
+<button id="copy" class="sec">Copy results</button>
+</section>
+</main>
+
+<script type="module">
+import { buildLiveMov, addAppleExif, zipStore, pvtPlist } from './livephoto.js?v=1';
+{
+const $ = id => document.getElementById(id);
+const vid = $('vid'), cover = $('cover');
+const state = { file: null, jpgFile: null, movFile: null, uuid: '', results: {}, log: [], info: {} };
+const log = m => { state.log.push(m); render(); };
+
+for (const el of document.querySelectorAll('.verdict')) {
+  const t = el.dataset.t;
+  for (const v of ['Worked', 'Two items', 'Failed']) {
+    const b = document.createElement('button'); b.className = 'sec'; b.textContent = t === 'Sticker' ? ({ 'Worked': 'Moved', 'Two items': 'Still only', 'Failed': 'Could not add' })[v] : v;
+    b.setAttribute('aria-pressed', 'false');
+    b.onclick = () => { state.results[t] = b.textContent; for (const x of el.children) x.setAttribute('aria-pressed', String(x === b)); render(); };
+    el.append(b);
+  }
+}
+
+function render() {
+  const r = state.results;
+  $('report').textContent = [
+    'Live Photo save test v1',
+    'Device: ' + navigator.userAgent,
+    'Video: ' + (state.info.video || '-'),
+    'Cover: ' + (state.info.cover || '-'),
+    'Share API: ' + (state.info.share || '-'),
+    'A share sheet (2 items): ' + (r.A || '-'),
+    'B zip via Files: ' + (r.B || '-'),
+    'C one at a time: ' + (r.C || '-'),
+    'Sticker moved: ' + (r.Sticker || '-'),
+    ...state.log.slice(-6).map(l => 'Log: ' + l),
+  ].join('\n');
+}
+render();
+
+const status = (msg, kind = '') => { const s = $('buildStatus'); s.hidden = false; s.className = 'status ' + kind; s.textContent = msg; };
+
+$('file').onchange = () => {
+  const f = $('file').files[0]; if (!f) return;
+  state.file = f;
+  $('pickInfo').textContent = `${f.name} · ${(f.size / 1e6).toFixed(1)} MB · ${f.type || 'unknown type'}`;
+  vid.src = URL.createObjectURL(f);
+  $('coverStep').hidden = false; $('saveStep').hidden = true;
+};
+vid.onloadedmetadata = () => {
+  cover.max = Math.max(0, vid.duration - 0.05).toFixed(2); cover.value = 0; $('coverLabel').textContent = '0.00 s';
+  state.info.video = `${state.file.name}, ${state.file.type}, ${vid.videoWidth}x${vid.videoHeight}, ${vid.duration.toFixed(2)} s, ${(state.file.size / 1e6).toFixed(1)} MB`;
+  if (vid.duration > 5) status('This clip is over 5 seconds. Live stickers loop best at 1 to 3 seconds; trim it in Photos first if you can.');
+  render();
+};
+cover.oninput = () => { $('coverLabel').textContent = Number(cover.value).toFixed(2) + ' s'; vid.currentTime = Number(cover.value); };
+
+const seek = t => new Promise(res => { const done = () => { vid.removeEventListener('seeked', done); res(); }; vid.addEventListener('seeked', done); vid.currentTime = t; setTimeout(done, 1500); });
+const nextFrame = () => new Promise(res => vid.requestVideoFrameCallback ? vid.requestVideoFrameCallback(() => res()) : setTimeout(res, 120));
+
+$('build').onclick = async () => {
+  try {
+    $('build').disabled = true; status('Grabbing the cover frame…');
+    const t = Number(cover.value);
+    try { await vid.play(); vid.pause(); } catch {}
+    await seek(t === 0 ? 0.001 : t); await Promise.race([nextFrame(), new Promise(r => setTimeout(r, 300))]);
+    const c = document.createElement('canvas'); c.width = vid.videoWidth; c.height = vid.videoHeight;
+    c.getContext('2d').drawImage(vid, 0, 0, c.width, c.height);
+    const jpgBlob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
+    if (!jpgBlob) throw new Error('Could not capture the cover frame');
+    state.uuid = crypto.randomUUID().toUpperCase();
+    const jpg = addAppleExif(new Uint8Array(await jpgBlob.arrayBuffer()), state.uuid, c.width, c.height);
+    status('Writing the Live Photo video…');
+    const { blob: movBlob } = await buildLiveMov(state.file, { uuid: state.uuid, coverSeconds: t });
+    const stem = 'IMG_' + String(Math.floor(Math.random() * 9000) + 1000);
+    state.jpgFile = new File([jpg], stem + '.JPG', { type: 'image/jpeg' });
+    state.movFile = new File([movBlob], stem + '.MOV', { type: 'video/quicktime' });
+    state.info.cover = `${t.toFixed(2)} s, ${c.width}x${c.height}, id ${state.uuid}`;
+    $('coverImg').src = URL.createObjectURL(state.jpgFile);
+
+    status('Packing the zip…');
+    const movBytes = new Uint8Array(await movBlob.arrayBuffer());
+    const zip = zipStore([
+      { name: stem + '.pvt/' },
+      { name: `${stem}.pvt/${stem}.JPG`, data: jpg },
+      { name: `${stem}.pvt/${stem}.MOV`, data: movBytes },
+      { name: `${stem}.pvt/metadata.plist`, data: new TextEncoder().encode(pvtPlist) },
+    ]);
+    $('zipLink').href = URL.createObjectURL(zip); $('zipLink').download = stem + '.pvt.zip';
+
+    const both = { files: [state.jpgFile, state.movFile] };
+    const can = !!navigator.canShare && (() => { try { return navigator.canShare(both); } catch { return false; } })();
+    state.info.share = `share=${typeof navigator.share}, canShare(both)=${can}`;
+    status(`Ready. Photo ${(jpg.length / 1e3).toFixed(0)} KB, video ${(movBlob.size / 1e6).toFixed(1)} MB.`, 'good');
+    $('saveStep').hidden = false; $('saveStep').scrollIntoView({ behavior: 'smooth' });
+    render();
+  } catch (e) { status('Error: ' + e.message, 'err'); log('build error: ' + e.message); }
+  finally { $('build').disabled = false; }
+};
+
+async function share(files, label) {
+  if (!navigator.share) { log(label + ': navigator.share not available'); alertBox(label, 'This browser has no share sheet. Use Safari on iPhone.'); return; }
+  try { await navigator.share({ files }); log(label + ': share sheet closed'); }
+  catch (e) { log(label + ': ' + e.name + ' ' + e.message); if (e.name !== 'AbortError') alertBox(label, e.name + ': ' + e.message); }
+}
+function alertBox(label, msg) { const s = document.createElement('div'); s.className = 'status err'; s.textContent = `${label}: ${msg}`; document.activeElement?.closest('.test')?.append(s); }
+$('shareBoth').onclick = () => share([state.jpgFile, state.movFile], 'A');
+$('shareImg').onclick = () => share([state.jpgFile], 'C photo');
+$('shareMov').onclick = () => share([state.movFile], 'C video');
+$('zipLink').onclick = () => log('B: zip download tapped');
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText($('report').textContent); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Select the text above and copy it'; } };
+}
+</script>
+</body>
+</html>
