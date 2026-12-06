@@ -35,6 +35,9 @@ ol{padding-left:22px;margin:6px 0}li{margin:4px 0}
 pre{white-space:pre-wrap;word-break:break-word;font-size:13px;background:var(--card);padding:12px;border-radius:10px;border:1px solid var(--line)}
 img.cover{width:96px;border-radius:10px;border:1px solid var(--line);float:right;margin:0 0 8px 12px}
 [hidden]{display:none!important}
+.opts{display:flex;gap:12px}.opts label{flex:1;font-size:15px;color:var(--muted)}
+select{display:block;width:100%;min-height:44px;font:16px inherit;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 10px;margin-top:4px}
+img.gifprev{display:block;max-width:100%;border-radius:14px;margin:10px auto}
 </style>
 </head>
 <body>
@@ -79,10 +82,28 @@ img.cover{width:96px;border-radius:10px;border:1px solid var(--line);float:right
 <pre id="report"></pre>
 <button id="copy" class="sec">Copy results</button>
 </section>
+<section class="step" id="gifStep" hidden>
+<h2>Or make a GIF from the same clip</h2>
+<div class="opts">
+<label for="gifW">Width<select id="gifW"><option value="320">320 px</option><option value="480" selected>480 px</option><option value="640">640 px</option></select></label>
+<label for="gifFps">Frame rate<select id="gifFps"><option value="10">10 fps</option><option value="15" selected>15 fps</option><option value="20">20 fps</option></select></label>
+</div>
+<p class="muted" id="gifEst"></p>
+<button id="makeGif" class="sec">Make GIF</button>
+<div id="gifStatus" class="status" hidden></div>
+<div id="gifOut" hidden>
+<img id="gifImg" alt="GIF preview" class="gifprev">
+<button id="shareGif">Save GIF</button>
+<p class="muted">Choose <b>Save Image</b> in the share sheet. GIFs play in Photos and in Messages.</p>
+<a id="gifLink" class="btn sec" download>Download GIF instead</a>
+</div>
+</section>
+
 </main>
 
 <script type="module">
 import { buildLiveMov, trimVideo, addAppleExif, zipStore, pvtPlist } from './livephoto.js?v=5';
+import { estimateGifBytes } from './gif.js?v=1';
 {
 const $ = id => document.getElementById(id);
 const vid = $('vid'), cover = $('cover'), startEl = $('start'), lenEl = $('len');
@@ -103,11 +124,12 @@ for (const el of document.querySelectorAll('.verdict')) {
 function render() {
   const r = state.results;
   $('report').textContent = [
-    'Live Photo Maker v5',
+    'Live Photo Maker v6',
     'Device: ' + navigator.userAgent,
     'Video: ' + (state.info.video || '-'),
     'Cover: ' + (state.info.cover || '-'),
     'Saved as one Live Photo: ' + (r.Save || '-'),
+    'GIF: ' + (state.info.gif || '-'),
     'Sticker moved: ' + (r.Sticker || '-'),
     ...state.log.slice(-6).map(l => 'Log: ' + l),
   ].join('\n');
@@ -121,7 +143,7 @@ $('file').onchange = () => {
   state.file = f;
   $('pickInfo').textContent = `${f.name} · ${(f.size / 1e6).toFixed(1)} MB · ${f.type || 'unknown type'}`;
   vid.src = URL.createObjectURL(f);
-  $('coverStep').hidden = false; $('saveStep').hidden = true;
+  $('coverStep').hidden = false; $('saveStep').hidden = true; $('gifStep').hidden = false; $('gifOut').hidden = true;
 };
 const syncSliders = () => {
   const { st, len } = clip();
@@ -195,6 +217,47 @@ async function share(files, label) {
 }
 function alertBox(label, msg) { const s = document.createElement('div'); s.className = 'status err'; s.textContent = `${label}: ${msg}`; document.activeElement?.closest('.test')?.append(s); }
 $('zipLink').onclick = () => log('zip download tapped');
+// ---------- GIF ----------
+const gifSize = () => { const w = Math.min(Number($('gifW').value), vid.videoWidth || 480); return { w, h: Math.round(w * (vid.videoHeight || 1) / (vid.videoWidth || 1) / 2) * 2 }; };
+const gifEst = () => { if (!vid.duration) return; const { w, h } = gifSize(), n = Math.ceil(clip().len * Number($('gifFps').value)); $('gifEst').textContent = `${n} frames, ${w} x ${h}. Roughly ${(estimateGifBytes(w, h, n) / 1e6).toFixed(1)} MB.`; };
+for (const el of [$('gifW'), $('gifFps'), startEl, lenEl]) el.addEventListener('input', gifEst);
+vid.addEventListener('loadedmetadata', gifEst);
+const gstatus = (m, err) => { const s = $('gifStatus'); s.hidden = false; s.className = 'status' + (err ? ' err' : ''); s.textContent = m; };
+$('makeGif').onclick = async () => {
+  $('makeGif').disabled = true; $('gifOut').hidden = true;
+  try {
+    const { st, len } = clip(), fps = Number($('gifFps').value), { w, h } = gifSize(), n = Math.max(1, Math.round(len * fps));
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const ctx = c.getContext('2d', { willReadFrequently: true });
+    try { await vid.play(); vid.pause(); } catch {}
+    const frames = [];
+    for (let i = 0; i < n; i++) {
+      gstatus(`Grabbing frames ${i + 1} of ${n}…`);
+      await seek(Math.max(0.001, st + i / fps)); await Promise.race([nextFrame(), new Promise(r => setTimeout(r, 150))]);
+      ctx.drawImage(vid, 0, 0, w, h); const img = ctx.getImageData(0, 0, w, h);
+      frames.push({ data: img.data.buffer, width: w, height: h });
+    }
+    gstatus('Encoding the GIF…');
+    const bytes = await new Promise((res, rej) => {
+      const wk = new Worker(new URL('./gif-worker.js?v=1', import.meta.url), { type: 'module' });
+      wk.onmessage = ({ data }) => { if (data.progress) gstatus(`Encoding the GIF… ${Math.round(data.progress * 100)}%`); else if (data.error) { rej(new Error(data.error)); wk.terminate(); } else if (data.bytes) { res(data.bytes); wk.terminate(); } };
+      wk.onerror = e => { rej(new Error(e.message || 'Worker failed')); wk.terminate(); };
+      wk.postMessage({ frames, fps }, frames.map(f => f.data));
+    });
+    const name = 'GIF_' + String(Math.floor(Math.random() * 9000) + 1000) + '.gif';
+    state.gifFile = new File([bytes], name, { type: 'image/gif' });
+    const url = URL.createObjectURL(state.gifFile);
+    $('gifImg').src = url; $('gifLink').href = url; $('gifLink').download = name;
+    $('gifOut').hidden = false;
+    state.info.gif = `${n} frames, ${w}x${h}, ${fps} fps, ${(bytes.length / 1e6).toFixed(2)} MB`;
+    gstatus(`Done: ${(bytes.length / 1e6).toFixed(1)} MB.`); render();
+  } catch (e) { gstatus('Error: ' + e.message, true); log('gif error: ' + e.message); }
+  finally { $('makeGif').disabled = false; }
+};
+$('shareGif').onclick = async () => {
+  try { await navigator.share({ files: [state.gifFile] }); log('gif shared'); }
+  catch (e) { if (e.name !== 'AbortError') { log('gif share: ' + e.name); $('gifLink').click(); } }
+};
+
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('report').textContent); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Select the text above and copy it'; } };
 }
 </script>

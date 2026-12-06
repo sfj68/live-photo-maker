@@ -1,0 +1,11 @@
+import { encodeGif } from '../gif.js';
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+const dir = new URL('./fixtures/', import.meta.url).pathname;
+const w = 480, h = 852, fps = 12;
+const raw = execFileSync('ffmpeg', ['-v', 'error', '-ss', '2', '-t', '3', '-i', dir + 'long_hevc.mov', '-vf', `fps=${fps},scale=${w}:${h}`, '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'], { maxBuffer: 1 << 30 });
+const n = raw.length / (w * h * 4), frames = [];
+for (let i = 0; i < n; i++) frames.push({ data: new Uint8ClampedArray(raw.subarray(i * w * h * 4, (i + 1) * w * h * 4)), width: w, height: h });
+const t0 = Date.now(); const out = encodeGif(frames, fps);
+writeFileSync(dir + 'out.gif', out);
+console.log(n, 'frames', (out.length / 1e6).toFixed(2), 'MB', Date.now() - t0, 'ms');
