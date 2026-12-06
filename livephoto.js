@@ -239,3 +239,128 @@ export function zipStore(entries) {
   const end = concat([le32(0x06054b50), le16(0), le16(0), le16(entries.length), le16(entries.length), le32(cd.length), le32(off), le16(0)]);
   return new Blob([...locals, cd, end], { type: 'application/zip' });
 }
+
+// ---------- Trim without re-encoding ----------
+// Keeps only video and audio tracks. The cut starts at the last video keyframe at or
+// before startSec (so the clip may begin slightly early) and ends at endSec.
+// Returns { blob, start, duration } with start = actual start time in seconds.
+export async function trimVideo(blob, startSec, endSec) {
+  const tops = await topLevel(blob);
+  const moovBox = tops.find(b => b.type === 'moov');
+  if (!moovBox) throw new Error('No moov box: this does not look like an MP4/MOV video.');
+  const moov = new Uint8Array(await blob.slice(moovBox.start, moovBox.start + moovBox.size).arrayBuffer());
+  const dv = new DataView(moov.buffer);
+  const kidsOf = b => children(moov, b.start + b.hdr, b.start + b.size);
+  const find = (b, type) => kidsOf(b).find(k => k.type === type);
+  const raw = b => moov.subarray(b.start, b.start + b.size);
+  const body = b => b.start + b.hdr;
+
+  const top = children(moov, 8, moov.length);
+  const mvhd = top.find(b => b.type === 'mvhd');
+  const mv = moov[body(mvhd)];
+  const movieTs = dv.getUint32(body(mvhd) + (mv === 1 ? 20 : 12));
+
+  const tracks = [];
+  for (const trak of top.filter(b => b.type === 'trak')) {
+    const mdia = find(trak, 'mdia'); if (!mdia) continue;
+    const hdlr = find(mdia, 'hdlr');
+    const handler = String.fromCharCode(...moov.subarray(body(hdlr) + 8, body(hdlr) + 12));
+    if (handler !== 'vide' && handler !== 'soun') continue;
+    const mdhd = find(mdia, 'mdhd');
+    const ts = dv.getUint32(body(mdhd) + (moov[body(mdhd)] === 1 ? 20 : 12));
+    const minf = find(mdia, 'minf'), stbl = find(minf, 'stbl');
+    const t = { trak, mdia, mdhd, minf, stbl, handler, ts };
+    const s = {}; for (const k of kidsOf(stbl)) s[k.type] = k;
+    if (!s.stts || !s.stsz || !s.stsc || !(s.stco || s.co64)) throw new Error('Unsupported video layout');
+    // sizes
+    const zb = body(s.stsz), fixed = dv.getUint32(zb + 4), n = dv.getUint32(zb + 8);
+    const size = new Array(n); for (let i = 0; i < n; i++) size[i] = fixed || dv.getUint32(zb + 12 + 4 * i);
+    // decode times + durations
+    const dts = new Array(n), dur = new Array(n); { const b = body(s.stts), e = dv.getUint32(b + 4); let i = 0, d = 0;
+      for (let k = 0; k < e; k++) { const c = dv.getUint32(b + 8 + 8 * k), delta = dv.getUint32(b + 12 + 8 * k); for (let j = 0; j < c && i < n; j++, i++) { dts[i] = d; dur[i] = delta; d += delta; } } }
+    // composition offsets
+    const cto = new Array(n).fill(0); if (s.ctts) { const b = body(s.ctts), e = dv.getUint32(b + 4); let i = 0;
+      for (let k = 0; k < e; k++) { const c = dv.getUint32(b + 8 + 8 * k), o = dv.getInt32(b + 12 + 8 * k); for (let j = 0; j < c && i < n; j++, i++) cto[i] = o; } }
+    // sync samples
+    let sync = null; if (s.stss) { const b = body(s.stss), e = dv.getUint32(b + 4); sync = new Set(); for (let k = 0; k < e; k++) sync.add(dv.getUint32(b + 8 + 4 * k) - 1); }
+    // offsets via stsc + stco/co64
+    const co = s.stco || s.co64, cb = body(co), nc = dv.getUint32(cb + 4);
+    const chunkOff = k => s.stco ? dv.getUint32(cb + 8 + 4 * k) : Number(dv.getBigUint64(cb + 8 + 8 * k));
+    const sb = body(s.stsc), ns = dv.getUint32(sb + 4); const runs = [];
+    for (let k = 0; k < ns; k++) runs.push([dv.getUint32(sb + 8 + 12 * k) - 1, dv.getUint32(sb + 12 + 12 * k), dv.getUint32(sb + 16 + 12 * k)]);
+    const off = new Array(n); let i = 0, sdi = runs[0][2];
+    for (let c = 0; c < nc && i < n; c++) { let r = runs[0]; for (const x of runs) if (x[0] <= c) r = x; let o = chunkOff(c); for (let j = 0; j < r[1] && i < n; j++, i++) { off[i] = o; o += size[i]; } }
+    // original edit list start (e.g. B-frame delay or AAC priming), so times match what players show
+    let mt = 0; const ed = find(trak, 'edts'), el = ed && find(ed, 'elst');
+    if (el) { const b = body(el), v = moov[b], e = dv.getUint32(b + 4); for (let k = 0; k < e; k++) {
+      const m = v === 1 ? Number(dv.getBigInt64(b + 8 + 20 * k + 8)) : dv.getInt32(b + 8 + 12 * k + 4); if (m >= 0) { mt = m; break; } } }
+    Object.assign(t, { s, n, size, dts, dur, cto, sync, off, sdi, mt });
+    tracks.push(t);
+  }
+  const video = tracks.find(t => t.handler === 'vide');
+  if (!video) throw new Error('No video track found');
+
+  // keyframe at or before the requested start (by presentation time)
+  const vpts = i => (video.dts[i] + video.cto[i] - video.mt) / video.ts;
+  let ki = 0;
+  for (let i = 0; i < video.n; i++) if ((!video.sync || video.sync.has(i)) && vpts(i) <= startSec + 1e-6) ki = i;
+  const kStart = vpts(ki);
+  const lastEnd = Math.max(...Array.from({ length: video.n }, (_, i) => vpts(i) + video.dur[i] / video.ts));
+  const end = Math.min(endSec, lastEnd);
+  const segDur = Math.max(1, Math.round((end - kStart) * movieTs));
+
+  // pick samples per track
+  for (const t of tracks) {
+    let a, d0;
+    if (t === video) { a = ki; }
+    else { a = 0; for (let i = 0; i < t.n; i++) if (t.dts[i] - t.mt <= kStart * t.ts) a = i; }
+    let b = a; while (b < t.n && t.dts[b] - t.mt < end * t.ts) b++;
+    if (b <= a) b = Math.min(t.n, a + 1);
+    d0 = t.dts[a];
+    t.a = a; t.b = b; t.d0 = d0;
+    if (t === video) { let m = Infinity; for (let i = a; i < b; i++) m = Math.min(m, t.dts[i] + t.cto[i] - d0); t.mediaStart = Math.max(0, m); }
+    else t.mediaStart = Math.max(0, Math.round(kStart * t.ts) + t.mt - d0);
+  }
+
+  // new file: ftyp + mdat(all kept samples, one chunk per track) + moov
+  const ftyp = box('ftyp', 'qt  ', u32(0), 'qt  ');
+  const dataParts = []; let dataLen = 0;
+  for (const t of tracks) {
+    t.chunkRel = dataLen;
+    let rs = t.off[t.a], re = rs;
+    for (let i = t.a; i < t.b; i++) {
+      if (t.off[i] !== re) { dataParts.push(blob.slice(rs, re)); dataLen += re - rs; rs = t.off[i]; re = rs; }
+      re += t.size[i];
+    }
+    dataParts.push(blob.slice(rs, re)); dataLen += re - rs;
+  }
+  const big = dataLen + 16 > 0xffffffff;
+  const mdatHead = big ? concat([u32(1), 'mdat', (() => { const x = new Uint8Array(8); new DataView(x.buffer).setBigUint64(0, BigInt(dataLen + 16)); return x; })()]) : concat([u32(dataLen + 8), 'mdat']);
+  const dataStart = ftyp.length + mdatHead.length;
+
+  const rle = arr => { const out = []; for (const v of arr) { const l = out[out.length - 1]; if (l && l[1] === v) l[0]++; else out.push([1, v]); } return out; };
+  const patchDur = (b, offV0, offV1, value) => { const c = raw(b).slice(); const v = c[b.hdr]; const p = b.hdr + (v === 1 ? offV1 : offV0); const d = new DataView(c.buffer);
+    if (v === 1) d.setBigUint64(p, BigInt(value)); else d.setUint32(p, value); return c; };
+
+  const traks = tracks.map(t => {
+    const idx = []; for (let i = t.a; i < t.b; i++) idx.push(i);
+    const mediaDur = idx.reduce((x, i) => x + t.dur[i], 0);
+    const s = t.s;
+    const stbl = box('stbl',
+      raw(s.stsd),
+      fullbox('stts', 0, 0, (r => [u32(r.length), r.map(([c, v]) => [u32(c), u32(v)])])(rle(idx.map(i => t.dur[i])))),
+      s.ctts ? fullbox('ctts', moov[body(s.ctts)], 0, (r => [u32(r.length), r.map(([c, v]) => [u32(c), i32(v)])])(rle(idx.map(i => t.cto[i])))) : [],
+      t.sync ? (k => fullbox('stss', 0, 0, u32(k.length), k.map(u32)))(idx.map((i, j) => t.sync.has(i) ? j + 1 : 0).filter(Boolean)) : [],
+      s.sdtp ? fullbox('sdtp', 0, 0, moov.subarray(body(s.sdtp) + 4 + t.a, body(s.sdtp) + 4 + t.b)) : [],
+      fullbox('stsc', 0, 0, u32(1), u32(1), u32(idx.length), u32(t.sdi)),
+      fullbox('stsz', 0, 0, u32(0), u32(idx.length), idx.map(i => u32(t.size[i]))),
+      big ? fullbox('co64', 0, 0, u32(1), (() => { const x = new Uint8Array(8); new DataView(x.buffer).setBigUint64(0, BigInt(dataStart + t.chunkRel)); return x; })())
+          : fullbox('stco', 0, 0, u32(1), u32(dataStart + t.chunkRel)));
+    const minf = box('minf', kidsOf(t.minf).filter(k => k.type !== 'stbl').map(raw), stbl);
+    const mdia = box('mdia', kidsOf(t.mdia).map(k => k.type === 'mdhd' ? patchDur(k, 16, 24, mediaDur) : k.type === 'minf' ? minf : raw(k)));
+    const edts = box('edts', fullbox('elst', 0, 0, u32(1), u32(segDur), i32(t.mediaStart), u16(1), u16(0)));
+    return box('trak', kidsOf(t.trak).filter(k => !['edts', 'tref', 'mdia'].includes(k.type)).map(k => k.type === 'tkhd' ? patchDur(k, 20, 28, segDur) : raw(k)), edts, mdia);
+  });
+  const newMoov = box('moov', patchDur(mvhd, 16, 24, segDur), top.filter(b => b.type === 'udta').map(raw), traks);
+  return { blob: new Blob([ftyp, mdatHead, ...dataParts, newMoov], { type: 'video/quicktime' }), start: kStart, duration: segDur / movieTs };
+}

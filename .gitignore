@@ -1,2 +1,3 @@
 test/fixtures/live*
 test/fixtures/*.zip
+test/fixtures/long_*

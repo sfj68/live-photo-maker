@@ -49,10 +49,15 @@ img.cover{width:96px;border-radius:10px;border:1px solid var(--line);float:right
 </section>
 
 <section class="step" id="coverStep" hidden>
-<h2>2. Choose the cover frame</h2>
+<h2>2. Trim the clip and choose the cover</h2>
 <video id="vid" playsinline muted controls preload="auto"></video>
-<input id="cover" type="range" min="0" max="0" step="0.01" value="0" aria-label="Cover frame time">
-<div class="row"><span>Cover at <b id="coverLabel">0.00 s</b></span><span>First frame is the safest</span></div>
+<label class="row" for="start"><span>Start</span><b id="startLabel">0.00 s</b></label>
+<input id="start" type="range" min="0" max="0" step="0.01" value="0">
+<label class="row" for="len"><span>Length (10 s max, 1 to 3 s for stickers)</span><b id="lenLabel">3.00 s</b></label>
+<input id="len" type="range" min="0.5" max="10" step="0.05" value="3">
+<label class="row" for="cover"><span>Cover frame, from the clip start</span><b id="coverLabel">0.00 s</b></label>
+<input id="cover" type="range" min="0" max="3" step="0.01" value="0">
+<p class="muted">The cut starts at the nearest keyframe at or before your start, so it can begin a little early. First frame is the safest cover.</p>
 <button id="build">Make Live Photo</button>
 <div id="buildStatus" class="status" hidden></div>
 </section>
@@ -96,10 +101,11 @@ img.cover{width:96px;border-radius:10px;border:1px solid var(--line);float:right
 </main>
 
 <script type="module">
-import { buildLiveMov, addAppleExif, zipStore, pvtPlist } from './livephoto.js?v=2';
+import { buildLiveMov, trimVideo, addAppleExif, zipStore, pvtPlist } from './livephoto.js?v=3';
 {
 const $ = id => document.getElementById(id);
-const vid = $('vid'), cover = $('cover');
+const vid = $('vid'), cover = $('cover'), startEl = $('start'), lenEl = $('len');
+const clip = () => { const st = Number(startEl.value); return { st, len: Math.min(Number(lenEl.value), vid.duration - st) }; };
 const state = { file: null, jpgFile: null, movFile: null, uuid: '', results: {}, log: [], info: {} };
 const log = m => { state.log.push(m); render(); };
 
@@ -116,7 +122,7 @@ for (const el of document.querySelectorAll('.verdict')) {
 function render() {
   const r = state.results;
   $('report').textContent = [
-    'Live Photo save test v2',
+    'Live Photo save test v3',
     'Device: ' + navigator.userAgent,
     'Video: ' + (state.info.video || '-'),
     'Cover: ' + (state.info.cover || '-'),
@@ -139,23 +145,36 @@ $('file').onchange = () => {
   vid.src = URL.createObjectURL(f);
   $('coverStep').hidden = false; $('saveStep').hidden = true;
 };
+const syncSliders = () => {
+  const { st, len } = clip();
+  lenEl.max = Math.min(10, Math.max(0.5, vid.duration - st)).toFixed(2);
+  cover.max = Math.max(0, len - 0.05).toFixed(2); if (Number(cover.value) > Number(cover.max)) cover.value = cover.max;
+  $('startLabel').textContent = st.toFixed(2) + ' s'; $('lenLabel').textContent = len.toFixed(2) + ' s'; $('coverLabel').textContent = Number(cover.value).toFixed(2) + ' s';
+};
 vid.onloadedmetadata = () => {
-  cover.max = Math.max(0, vid.duration - 0.05).toFixed(2); cover.value = 0; $('coverLabel').textContent = '0.00 s';
+  startEl.max = Math.max(0, vid.duration - 0.5).toFixed(2); startEl.value = 0; lenEl.value = Math.min(3, vid.duration).toFixed(2); cover.value = 0;
+  syncSliders();
   state.info.video = `${state.file.name}, ${state.file.type}, ${vid.videoWidth}x${vid.videoHeight}, ${vid.duration.toFixed(2)} s, ${(state.file.size / 1e6).toFixed(1)} MB`;
-  if (vid.duration > 5) status('This clip is over 5 seconds. Live stickers loop best at 1 to 3 seconds; trim it in Photos first if you can.');
   render();
 };
-cover.oninput = () => { $('coverLabel').textContent = Number(cover.value).toFixed(2) + ' s'; vid.currentTime = Number(cover.value); };
+startEl.oninput = () => { syncSliders(); vid.currentTime = clip().st; };
+lenEl.oninput = () => { syncSliders(); vid.currentTime = Math.max(0, clip().st + clip().len - 0.05); };
+cover.oninput = () => { syncSliders(); vid.currentTime = clip().st + Number(cover.value); };
+vid.ontimeupdate = () => { if (vid.paused) return; const { st, len } = clip(); if (vid.currentTime > st + len || vid.currentTime < st - 0.3) vid.currentTime = st; };
 
 const seek = t => new Promise(res => { const done = () => { vid.removeEventListener('seeked', done); res(); }; vid.addEventListener('seeked', done); vid.currentTime = t; setTimeout(done, 1500); });
 const nextFrame = () => new Promise(res => vid.requestVideoFrameCallback ? vid.requestVideoFrameCallback(() => res()) : setTimeout(res, 120));
 
 $('build').onclick = async () => {
   try {
-    $('build').disabled = true; status('Grabbing the cover frame…');
-    const t = Number(cover.value);
+    $('build').disabled = true; status('Cutting the clip…');
+    const { st, len } = clip();
+    const trimmed = await trimVideo(state.file, st, st + len);
+    const t = Math.min(Number(cover.value), Math.max(0, trimmed.duration - 0.05));
+    status('Grabbing the cover frame…');
     try { await vid.play(); vid.pause(); } catch {}
-    await seek(t === 0 ? 0.001 : t); await Promise.race([nextFrame(), new Promise(r => setTimeout(r, 300))]);
+    const at = trimmed.start + t;
+    await seek(at === 0 ? 0.001 : at); await Promise.race([nextFrame(), new Promise(r => setTimeout(r, 300))]);
     const c = document.createElement('canvas'); c.width = vid.videoWidth; c.height = vid.videoHeight;
     c.getContext('2d').drawImage(vid, 0, 0, c.width, c.height);
     const jpgBlob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
@@ -163,11 +182,11 @@ $('build').onclick = async () => {
     state.uuid = crypto.randomUUID().toUpperCase();
     const jpg = addAppleExif(new Uint8Array(await jpgBlob.arrayBuffer()), state.uuid, c.width, c.height);
     status('Writing the Live Photo video…');
-    const { blob: movBlob } = await buildLiveMov(state.file, { uuid: state.uuid, coverSeconds: t });
+    const { blob: movBlob } = await buildLiveMov(trimmed.blob, { uuid: state.uuid, coverSeconds: t });
     const stem = 'IMG_' + String(Math.floor(Math.random() * 9000) + 1000);
     state.jpgFile = new File([jpg], stem + '.JPG', { type: 'image/jpeg' });
     state.movFile = new File([movBlob], stem + '.MOV', { type: 'video/quicktime' });
-    state.info.cover = `${t.toFixed(2)} s, ${c.width}x${c.height}, id ${state.uuid}`;
+    state.info.cover = `clip ${trimmed.start.toFixed(2)} to ${(trimmed.start + trimmed.duration).toFixed(2)} s, cover +${t.toFixed(2)} s, ${c.width}x${c.height}, id ${state.uuid}`;
     $('coverImg').src = URL.createObjectURL(state.jpgFile);
 
     status('Packing the zip…');
