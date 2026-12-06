@@ -40,7 +40,7 @@ img.cover{width:96px;border-radius:10px;border:1px solid var(--line);float:right
 <body>
 <main>
 <h1>Live Photo save test</h1>
-<p class="muted">Turns a short video into a Live Photo on this phone, then tries three ways to save it. Nothing is uploaded. Best with a 1 to 3 second clip with a clear subject (a person, pet or object), so Messages can make a sticker from it.</p>
+<p class="muted"><a href="lab.html">Live Photo lab</a> (diagnostics) · Turns a short video into a Live Photo on this phone, then tries three ways to save it. Nothing is uploaded. Best with a 1 to 3 second clip with a clear subject (a person, pet or object), so Messages can make a sticker from it.</p>
 
 <section class="step">
 <h2>1. Pick a short video</h2>
@@ -101,7 +101,7 @@ img.cover{width:96px;border-radius:10px;border:1px solid var(--line);float:right
 </main>
 
 <script type="module">
-import { buildLiveMov, trimVideo, addAppleExif, zipStore, pvtPlist } from './livephoto.js?v=3';
+import { buildLiveMov, trimVideo, addAppleExif, zipStore, pvtPlist } from './livephoto.js?v=4';
 {
 const $ = id => document.getElementById(id);
 const vid = $('vid'), cover = $('cover'), startEl = $('start'), lenEl = $('len');
@@ -122,7 +122,7 @@ for (const el of document.querySelectorAll('.verdict')) {
 function render() {
   const r = state.results;
   $('report').textContent = [
-    'Live Photo save test v3',
+    'Live Photo save test v4',
     'Device: ' + navigator.userAgent,
     'Video: ' + (state.info.video || '-'),
     'Cover: ' + (state.info.cover || '-'),
@@ -180,9 +180,10 @@ $('build').onclick = async () => {
     const jpgBlob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
     if (!jpgBlob) throw new Error('Could not capture the cover frame');
     state.uuid = crypto.randomUUID().toUpperCase();
-    const jpg = addAppleExif(new Uint8Array(await jpgBlob.arrayBuffer()), state.uuid, c.width, c.height);
+    const now = new Date();
+    const jpg = addAppleExif(new Uint8Array(await jpgBlob.arrayBuffer()), state.uuid, c.width, c.height, now);
     status('Writing the Live Photo video…');
-    const { blob: movBlob } = await buildLiveMov(trimmed.blob, { uuid: state.uuid, coverSeconds: t });
+    const { blob: movBlob } = await buildLiveMov(trimmed.blob, { uuid: state.uuid, coverSeconds: t, date: now });
     const stem = 'IMG_' + String(Math.floor(Math.random() * 9000) + 1000);
     state.jpgFile = new File([jpg], stem + '.JPG', { type: 'image/jpeg' });
     state.movFile = new File([movBlob], stem + '.MOV', { type: 'video/quicktime' });

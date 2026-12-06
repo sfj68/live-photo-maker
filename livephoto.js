@@ -59,7 +59,7 @@ async function topLevel(blob) {
 }
 
 // ---------- MOV rewrite ----------
-export async function buildLiveMov(blob, { uuid, coverSeconds = 0 }) {
+export async function buildLiveMov(blob, { uuid, coverSeconds = 0, date = new Date() }) {
   const tops = await topLevel(blob);
   const moovBox = tops.find(b => b.type === 'moov');
   if (!moovBox) throw new Error('No moov box: this does not look like an MP4/MOV video.');
@@ -91,7 +91,6 @@ export async function buildLiveMov(blob, { uuid, coverSeconds = 0 }) {
         const v = moov[body];
         curTrack = dv.getUint32(body + (v === 1 ? 20 : 12));
         maxTrackId = Math.max(maxTrackId, curTrack);
-        moov[body + 3] |= 0x0f; // enabled | in movie | in preview | in poster
       } else if (b.type === 'hdlr') {
         const sub = String.fromCharCode(...moov.subarray(body + 8, body + 12));
         if (sub === 'vide' && !videoTrackId) videoTrackId = curTrack;
@@ -117,13 +116,13 @@ export async function buildLiveMov(blob, { uuid, coverSeconds = 0 }) {
   if (nextTrackOff >= 0) dv.setUint32(nextTrackOff, trackId + 1);
 
   // Metadata sample: one still-image-time item (local key 1, int8 value -1)
-  const sample = concat([u32(9), u32(1), u8(0xff)]);
+  const sample = concat([u32(9), u32(1), u8(0)]);
   const metaMdat = box('mdat', sample);
   const sampleOffset = cur + 8;
   parts.push(metaMdat); cur += metaMdat.length;
 
   // still-image-time track
-  const ts = 600, frame = 1; // media timescale 600, sample lasts one tick (as iPhones write it)
+  const ts = 600, frame = 20; // media timescale 600, sample lasts 1/30 s (matches a known-good file)
   const coverMovie = Math.round(coverSeconds * movieTimescale);
   const frameMovie = Math.max(1, Math.round(frame / ts * movieTimescale));
   const elst = [];
@@ -133,14 +132,13 @@ export async function buildLiveMov(blob, { uuid, coverSeconds = 0 }) {
   const matrix = [u32(0x10000), u32(0), u32(0), u32(0), u32(0x10000), u32(0), u32(0), u32(0), u32(0x40000000)];
   const keyId = u32(1);
   const trak = box('trak',
-    fullbox('tkhd', 0, 0x0f, u32(0), u32(0), u32(trackId), u32(0), u32(trackDur), u32(0), u32(0), u16(0), u16(0), u16(0), u16(0), matrix, u32(0), u32(0)),
+    fullbox('tkhd', 0, 0x03, u32(0), u32(0), u32(trackId), u32(0), u32(trackDur), u32(0), u32(0), u16(0), u16(0), u16(0), u16(0), matrix, u32(0), u32(0)),
     box('edts', fullbox('elst', 0, 0, u32(elst.length), elst.map(([d, t]) => [u32(d), i32(t), u16(1), u16(0)]))),
-    videoTrackId ? box('tref', box('cdsc', u32(videoTrackId))) : [],
     box('mdia',
       fullbox('mdhd', 0, 0, u32(0), u32(0), u32(ts), u32(frame), u16(0x55c4), u16(0)),
-      fullbox('hdlr', 0, 0, 'mhlr', 'meta', u32(0), u32(0), u32(0), u8(0)),
+      fullbox('hdlr', 0, 0, 'mhlr', 'meta', u32(0), u32(0), u32(0), u8(19), 'Core Media Metadata'),
       box('minf',
-        box('gmhd', fullbox('gmin', 0, 0, u16(0x40), u16(0x8000), u16(0x8000), u16(0x8000), u16(0), u16(0))),
+        fullbox('nmhd', 0, 0),
         box('dinf', fullbox('dref', 0, 0, u32(1), fullbox('alis', 0, 1))),
         box('stbl',
           fullbox('stsd', 0, 0, u32(1),
@@ -154,51 +152,60 @@ export async function buildLiveMov(blob, { uuid, coverSeconds = 0 }) {
           fullbox('stco', 0, 0, u32(1), u32(sampleOffset))))));
 
   // Movie-level metadata: replace any existing moov/meta with the content identifier
-  const created = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+  const created = isoLocal(date);
   const meta = box('meta',
     fullbox('hdlr', 0, 0, u32(0), 'mdta', u32(0), u32(0), u32(0), u8(0)),
     fullbox('keys', 0, 0, u32(2), box('mdta', 'com.apple.quicktime.content.identifier'), box('mdta', 'com.apple.quicktime.creationdate')),
     box('ilst', box(u32(1), box('data', u32(1), u32(0), uuid)), box(u32(2), box('data', u32(1), u32(0), created))));
 
-  const kept = kids.filter(b => b.type !== 'meta').map(b => moov.subarray(b.start, b.start + b.size));
+  const handlerOf = trak => { let h = ''; const w = (st, en) => { for (const b of children(moov, st, en)) { if (['mdia'].includes(b.type)) w(b.start + b.hdr, b.start + b.size); else if (b.type === 'hdlr' && !h) h = String.fromCharCode(...moov.subarray(b.start + b.hdr + 8, b.start + b.hdr + 12)); } }; w(trak.start + trak.hdr, trak.start + trak.size); return h; };
+  const kept = kids.filter(b => b.type !== 'meta' && !(b.type === 'trak' && !['vide', 'soun'].includes(handlerOf(b)))).map(b => moov.subarray(b.start, b.start + b.size));
   const newMoov = box('moov', kept, trak, meta);
   parts.push(newMoov);
   return { blob: new Blob(parts, { type: 'video/quicktime' }), movieDuration: movieDuration / movieTimescale, trackId };
 }
 
-// ---------- JPEG: add EXIF with Apple MakerNote ContentIdentifier (tag 17) ----------
-export function addAppleExif(jpeg, uuid, width = 0, height = 0) {
-  const id = concat([uuid, u8(0)]);
-  // MakerNote (offsets relative to its own start)
-  const mnHead = concat(['Apple iOS', u8(0), u16(1), 'MM']); // 14 bytes
-  const mnIfdLen = 2 + 2 * 12 + 4;
-  const idOff = mnHead.length + mnIfdLen;
-  const mn = concat([mnHead, u16(2),
-    u16(0x0001), u16(9), u32(1), u32(11), // MakerNoteVersion (SLONG)
-    u16(0x0011), u16(2), u32(id.length), u32(idOff), // ContentIdentifier (ASCII)
-    u32(0), id]);
-  // iPhones write a 1568-byte MakerNote; ImageIO is reported to ignore very small ones
-  const mnFull = new Uint8Array(Math.max(1568, mn.length + (mn.length % 2))); mnFull.set(mn);
-  const mnPad = mnFull;
-  // TIFF
-  const make = concat(['Apple', u8(0)]);
-  const ifd0Off = 8, ifd0Len = 2 + 2 * 12 + 4;
-  const makeOff = ifd0Off + ifd0Len;
-  const exifOff = makeOff + make.length;
-  const exifLen = 2 + 5 * 12 + 4;
-  const mnOff = exifOff + exifLen;
-  const tiff = concat(['MM', u16(42), u32(ifd0Off),
-    u16(2), u16(0x010f), u16(2), u32(make.length), u32(makeOff),
-    u16(0x8769), u16(4), u32(1), u32(exifOff), u32(0),
-    make,
-    u16(5),
-    u16(0x9000), u16(7), u32(4), '0231', // ExifVersion
-    u16(0x927c), u16(7), u32(mnFull.length), u32(mnOff), // MakerNote
-    u16(0xa001), u16(3), u32(1), u16(1), u16(0), // ColorSpace sRGB
-    u16(0xa002), u16(4), u32(1), u32(width), // PixelXDimension
-    u16(0xa003), u16(4), u32(1), u32(height), // PixelYDimension
-    u32(0),
-    mnPad]);
+// ---------- dates ----------
+const pad2 = n => String(n).padStart(2, '0');
+const tz = d => { const m = -d.getTimezoneOffset(); return (m >= 0 ? '+' : '-') + pad2(Math.floor(Math.abs(m) / 60)) + pad2(Math.abs(m) % 60); };
+// 2026-12-05T22:25:02-0600 (as iPhones write com.apple.quicktime.creationdate)
+export const isoLocal = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}${tz(d)}`;
+const exifDate = d => `${d.getFullYear()}:${pad2(d.getMonth() + 1)}:${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+const exifTz = d => { const t = tz(d); return t.slice(0, 3) + ':' + t.slice(3); };
+
+// ---------- TIFF IFD writer (big-endian). entries: [tag, type, count, valueBytes] ----------
+function ifd(entries, at) {
+  entries = [...entries].sort((a, b) => a[0] - b[0]);
+  const head = 2 + entries.length * 12 + 4; let dataAt = at + head; const ents = [], data = [];
+  for (const [tag, type, count, val] of entries) {
+    let field;
+    if (val.length <= 4) { field = new Uint8Array(4); field.set(val); }
+    else { field = u32(dataAt); data.push(val); dataAt += val.length; if (val.length % 2) { data.push(u8(0)); dataAt++; } }
+    ents.push(u16(tag), u16(type), u32(count), field);
+  }
+  return concat([u16(entries.length), ents, u32(0), data]);
+}
+const ascii0 = t => concat([t, u8(0)]);
+
+// ---------- JPEG: add EXIF with dates and Apple MakerNote ContentIdentifier (tag 17) ----------
+export function addAppleExif(jpeg, uuid, width = 0, height = 0, date = new Date()) {
+  const id = ascii0(uuid);
+  // MakerNote, 82 bytes like the known-good file: header + IFD (offsets relative to MakerNote start)
+  const mnHead = concat(['Apple iOS', u8(0), u16(1), 'MM']);
+  const mn = concat([mnHead, ifd([[0x0001, 9, 1, i32(14)], [0x0011, 2, id.length, id]], mnHead.length)]);
+  const when = ascii0(exifDate(date)), off = ascii0(exifTz(date));
+  // layout: header(8) | IFD0 | ExifIFD
+  const ifd0Entries = e => [[0x010f, 2, 6, ascii0('Apple')], [0x0131, 2, 17, ascii0('Live Photo Maker')], [0x0132, 2, when.length, when], [0x8769, 4, 1, u32(e)]];
+  const ifd0Len = ifd(ifd0Entries(0), 8).length;
+  const exifAt = 8 + ifd0Len;
+  const exif = ifd([
+    [0x9000, 7, 4, str('0232')],
+    [0x9003, 2, when.length, when], [0x9004, 2, when.length, when],
+    [0x9010, 2, off.length, off], [0x9011, 2, off.length, off], [0x9012, 2, off.length, off],
+    [0x927c, 7, mn.length, mn],
+    [0xa001, 3, 1, u16(1)], [0xa002, 4, 1, u32(width)], [0xa003, 4, 1, u32(height)],
+  ], exifAt);
+  const tiff = concat(['MM', u16(42), u32(8), ifd(ifd0Entries(exifAt), 8), exif]);
   const app1Body = concat(['Exif', u8(0), u8(0), tiff]);
   const app1 = concat([u8(0xff), u8(0xe1), u16(app1Body.length + 2), app1Body]);
   if (jpeg[0] !== 0xff || jpeg[1] !== 0xd8) throw new Error('Not a JPEG');
@@ -207,13 +214,22 @@ export function addAppleExif(jpeg, uuid, width = 0, height = 0) {
   return concat([jpeg.subarray(0, ins), app1, jpeg.subarray(ins)]);
 }
 
+// ---------- swap a content identifier in place (same length), for lab tests ----------
+const UUID_RE = /[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}/;
+export function findId(u) { const t = new TextDecoder('latin1').decode(u); const m = t.match(UUID_RE); return m ? m[0] : null; }
+export function swapId(u, oldId, newId) {
+  const out = u.slice(), a = str(oldId), b = str(newId); let n = 0;
+  outer: for (let i = 0; i <= out.length - a.length; i++) { for (let j = 0; j < a.length; j++) if (out[i + j] !== a[j]) continue outer; out.set(b, i); n++; }
+  return { bytes: out, count: n };
+}
+
 // ---------- .pvt metadata + store-only zip ----------
 export const pvtPlist = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
 	<key>PFVideoComplementMetadataVersionKey</key>
-	<integer>1</integer>
+	<string>1</string>
 </dict>
 </plist>
 `;
