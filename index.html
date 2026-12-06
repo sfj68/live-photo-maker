@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Live Photo save test</title>
+<title>Live Photo Maker</title>
 <style>
 /* VOICE: a calm field-test sheet. IDEA: a lab checklist you fill in on the phone.
    PICTURE: your own clip, large, with the cover frame marked. COLOUR: white, ink, one blue for actions.
@@ -39,8 +39,8 @@ img.cover{width:96px;border-radius:10px;border:1px solid var(--line);float:right
 </head>
 <body>
 <main>
-<h1>Live Photo save test</h1>
-<p class="muted"><a href="lab.html">Live Photo lab</a> (diagnostics) · Turns a short video into a Live Photo on this phone, then tries three ways to save it. Nothing is uploaded. Best with a 1 to 3 second clip with a clear subject (a person, pet or object), so Messages can make a sticker from it.</p>
+<h1>Live Photo Maker</h1>
+<p class="muted"><a href="lab.html">Live Photo lab</a> (diagnostics) · Turns a short video into a Live Photo on this phone. Nothing is uploaded. Best with a 1 to 3 second clip with a clear subject (a person, pet or object), so Messages can make a sticker from it.</p>
 
 <section class="step">
 <h2>1. Pick a short video</h2>
@@ -63,33 +63,14 @@ img.cover{width:96px;border-radius:10px;border:1px solid var(--line);float:right
 </section>
 
 <section class="step" id="saveStep" hidden>
-<h2>3. Try each save method</h2>
+<h2>3. Save it to Photos</h2>
 <img id="coverImg" class="cover" alt="Cover frame">
-<p class="muted">After each one, open Photos. A Live Photo shows a LIVE badge at the top left and moves when you press and hold it. Delete the result before trying the next method.</p>
+<a id="zipLink" class="btn" download>Save Live Photo</a>
+<ol class="muted"><li>Tap <b>Save Live Photo</b>, then Download.</li><li>Open Files, then Downloads, and tap the zip. It unpacks into a .pvt item.</li><li>Tap the .pvt item, tap Share, then <b>Save to Photos</b>.</li></ol>
+<p class="muted">Photos shows it with a LIVE badge. You can delete the zip and the .pvt from Downloads afterwards.</p>
+<div class="test"><h3>Did it save as one Live Photo?</h3><div class="verdict" data-t="Save"></div></div>
 
-<div class="test" id="tA">
-<h3>A. Share sheet (no zip)</h3>
-<p class="muted">Tap below, then choose <b>Save 2 Items</b>.</p>
-<button id="shareBoth">Share photo + video</button>
-<div class="verdict" data-t="A"></div>
-</div>
-
-<div class="test" id="tB">
-<h3>B. Zip through Files</h3>
-<ol class="muted"><li>Tap below and download.</li><li>In Files, open Downloads and tap the zip to unpack it.</li><li>Open the folder, tap Select, select the photo and the video, tap Share, then Save 2 Items. If you see a single .pvt item instead, tap it and choose Save to Photos.</li></ol>
-<a id="zipLink" class="btn sec" download>Download .pvt zip</a>
-<div class="verdict" data-t="B"></div>
-</div>
-
-<div class="test" id="tC">
-<h3>C. Share sheet, one at a time (control)</h3>
-<p class="muted">Expected to give a separate photo and video. This checks the test itself.</p>
-<button id="shareImg" class="sec">Share photo only</button>
-<button id="shareMov" class="sec">Share video only</button>
-<div class="verdict" data-t="C"></div>
-</div>
-
-<h2>4. Sticker check</h2>
+<h2>4. Make it a sticker</h2>
 <ol class="muted"><li>Open Messages and any conversation.</li><li>Tap +, then Stickers, then the large +.</li><li>Tap Live, pick the new Live Photo, tap Add Sticker.</li></ol>
 <div class="test"><h3>Did the sticker move?</h3><div class="verdict" data-t="Sticker"></div></div>
 
@@ -112,7 +93,7 @@ const log = m => { state.log.push(m); render(); };
 for (const el of document.querySelectorAll('.verdict')) {
   const t = el.dataset.t;
   for (const v of ['Worked', 'Two items', 'Failed']) {
-    const b = document.createElement('button'); b.className = 'sec'; b.textContent = t === 'Sticker' ? ({ 'Worked': 'Moved', 'Two items': 'Still only', 'Failed': 'Could not add' })[v] : v;
+    const b = document.createElement('button'); b.className = 'sec'; b.textContent = t === 'Sticker' ? ({ 'Worked': 'Moved', 'Two items': 'Still only', 'Failed': 'Could not add' })[v] : ({ 'Worked': 'Yes', 'Two items': 'Two items', 'Failed': 'Error' })[v];
     b.setAttribute('aria-pressed', 'false');
     b.onclick = () => { state.results[t] = b.textContent; for (const x of el.children) x.setAttribute('aria-pressed', String(x === b)); render(); };
     el.append(b);
@@ -122,14 +103,11 @@ for (const el of document.querySelectorAll('.verdict')) {
 function render() {
   const r = state.results;
   $('report').textContent = [
-    'Live Photo save test v4',
+    'Live Photo Maker v5',
     'Device: ' + navigator.userAgent,
     'Video: ' + (state.info.video || '-'),
     'Cover: ' + (state.info.cover || '-'),
-    'Share API: ' + (state.info.share || '-'),
-    'A share sheet (2 items): ' + (r.A || '-'),
-    'B zip via Files: ' + (r.B || '-'),
-    'C one at a time: ' + (r.C || '-'),
+    'Saved as one Live Photo: ' + (r.Save || '-'),
     'Sticker moved: ' + (r.Sticker || '-'),
     ...state.log.slice(-6).map(l => 'Log: ' + l),
   ].join('\n');
@@ -216,10 +194,7 @@ async function share(files, label) {
   catch (e) { log(label + ': ' + e.name + ' ' + e.message); if (e.name !== 'AbortError') alertBox(label, e.name + ': ' + e.message); }
 }
 function alertBox(label, msg) { const s = document.createElement('div'); s.className = 'status err'; s.textContent = `${label}: ${msg}`; document.activeElement?.closest('.test')?.append(s); }
-$('shareBoth').onclick = () => share([state.jpgFile, state.movFile], 'A');
-$('shareImg').onclick = () => share([state.jpgFile], 'C photo');
-$('shareMov').onclick = () => share([state.movFile], 'C video');
-$('zipLink').onclick = () => log('B: zip download tapped');
+$('zipLink').onclick = () => log('zip download tapped');
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText($('report').textContent); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Select the text above and copy it'; } };
 }
 </script>
