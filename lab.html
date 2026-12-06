@@ -11,7 +11,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 -apple-system,
 main{max-width:640px;margin:0 auto;padding:20px 16px 60px}
 h1{font-size:30px;line-height:1.1;margin:8px 0 6px}h2{font-size:20px;margin:24px 0 8px}
 p{margin:6px 0}.muted{color:var(--muted);font-size:15px}
-button,label.pick{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;border:0;border-radius:14px;background:var(--act);color:#fff;font:600 17px/1.2 inherit;margin:10px 0;padding:0 16px;text-align:center}
+button,label.pick,a.btn{text-decoration:none;display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;border:0;border-radius:14px;background:var(--act);color:#fff;font:600 17px/1.2 inherit;margin:10px 0;padding:0 16px;text-align:center}
 button.sec{background:var(--card);color:var(--ink);border:1px solid var(--line)}
 button:focus-visible,label.pick:focus-within{outline:3px solid var(--act);outline-offset:3px}
 input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
@@ -32,7 +32,8 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px;background:var(--c
 <div id="status" class="status" hidden></div>
 
 <section id="tests" hidden>
-<p class="muted">For each test: tap Share, choose <b>Save 2 Items</b>, then check Photos for one item with a LIVE badge.</p>
+<p class="muted">The share sheet can't pair Live Photos (lab v1 showed that), so this round uses zips through Files. For each test:</p>
+<ol class="muted"><li>Tap <b>Download zip</b>, then Download.</li><li>Open Files, Downloads, and tap the zip to unpack it.</li><li>Tap the new .pvt item, then Share, then <b>Save to Photos</b> (if it opens as a folder instead, select both files and Save 2 Items).</li><li>Mark what Photos shows.</li></ol>
 <div id="list"></div>
 <h2>Send me the results</h2>
 <pre id="report"></pre>
@@ -40,12 +41,12 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px;background:var(--c
 </section>
 </main>
 <script type="module">
-import { buildLiveMov, addAppleExif, findId, swapId } from './livephoto.js?v=4';
+import { buildLiveMov, addAppleExif, findId, swapId, zipStore, pvtPlist } from './livephoto.js?v=5';
 {
 const $ = id => document.getElementById(id);
 const results = {}, logs = [];
 const status = (m, err) => { const s = $('status'); s.hidden = false; s.className = 'status' + (err ? ' err' : ''); s.textContent = m; };
-const render = () => { $('report').textContent = ['Live Photo lab v1', 'Device: ' + navigator.userAgent, ...TESTS.map(t => `${t.key} ${t.title}: ${results[t.key] || '-'}`), ...logs.slice(-6).map(l => 'Log: ' + l)].join('\n'); };
+const render = () => { $('report').textContent = ['Live Photo lab v2', 'Device: ' + navigator.userAgent, ...TESTS.map(t => `${t.key} ${t.title}: ${results[t.key] || '-'}`), ...logs.slice(-6).map(l => 'Log: ' + l)].join('\n'); };
 const TESTS = [
   { key: 'T1', title: '10015.io photo + 10015.io video', note: 'Checks the share sheet itself, with files known to pair through Files.' },
   { key: 'T2', title: 'My JPEG photo + 10015.io video', note: 'Checks whether a JPEG photo is the problem.' },
@@ -100,8 +101,13 @@ $('file').onchange = async () => {
       const d = document.createElement('div'); d.className = 'test';
       const h3 = document.createElement('h3'); h3.textContent = `${t.key}. ${t.title}`;
       const p = document.createElement('p'); p.className = 'muted'; p.textContent = t.note;
-      const b = document.createElement('button'); b.textContent = 'Share ' + t.key;
-      b.onclick = async () => { try { await navigator.share({ files: pairs[t.key] }); logs.push(t.key + ' shared'); } catch (e) { logs.push(t.key + ': ' + e.name); } render(); };
+      const b = document.createElement('a'); b.className = 'btn'; b.textContent = 'Download ' + t.key + ' zip';
+      const [ph, mv] = pairs[t.key], stem = mv.name.replace(/\.MOV$/, '');
+      Promise.all([ph.arrayBuffer(), mv.arrayBuffer()]).then(([a, c]) => {
+        const z = zipStore([{ name: stem + '.pvt/' }, { name: `${stem}.pvt/${ph.name}`, data: new Uint8Array(a) }, { name: `${stem}.pvt/${mv.name}`, data: new Uint8Array(c) }, { name: `${stem}.pvt/metadata.plist`, data: new TextEncoder().encode(pvtPlist) }]);
+        b.href = URL.createObjectURL(z); b.download = stem + '.pvt.zip';
+      });
+      b.onclick = () => { logs.push(t.key + ' zip downloaded'); render(); };
       const v = document.createElement('div'); v.className = 'verdict';
       for (const label of ['One LIVE item', 'Two items', 'Error']) {
         const x = document.createElement('button'); x.className = 'sec'; x.textContent = label; x.setAttribute('aria-pressed', 'false');

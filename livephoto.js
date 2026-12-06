@@ -247,8 +247,8 @@ export function zipStore(entries) {
   const locals = [], centrals = []; let off = 0;
   for (const e of entries) {
     const name = str(e.name), data = e.data || new Uint8Array(0), crc = crc32(data), dir = e.name.endsWith('/');
-    const local = concat([le32(0x04034b50), le16(20), le16(0x0800), le16(0), le16(time), le16(date), le32(crc), le32(data.length), le32(data.length), le16(name.length), le16(0), name]);
-    centrals.push(concat([le32(0x02014b50), le16(20), le16(20), le16(0x0800), le16(0), le16(time), le16(date), le32(crc), le32(data.length), le32(data.length), le16(name.length), le16(0), le16(0), le16(0), le16(0), le32(dir ? 0x10 : 0), le32(off), name]));
+    const local = concat([le32(0x04034b50), le16(10), le16(0x0800), le16(0), le16(time), le16(date), le32(crc), le32(data.length), le32(data.length), le16(name.length), le16(0), name]);
+    centrals.push(concat([le32(0x02014b50), le16(0x031e), le16(10), le16(0x0800), le16(0), le16(time), le16(date), le32(crc), le32(data.length), le32(data.length), le16(name.length), le16(0), le16(0), le16(0), le16(0), le32(dir ? ((0o40755 << 16) | 0x10) >>> 0 : (0o100644 << 16) >>> 0), le32(off), name]));
     locals.push(local, data); off += local.length + data.length;
   }
   const cd = concat(centrals);
