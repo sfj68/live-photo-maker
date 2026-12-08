@@ -3,262 +3,238 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0d10">
 <title>Live Photo Maker</title>
 <style>
-/* VOICE: a calm field-test sheet. IDEA: a lab checklist you fill in on the phone.
-   PICTURE: your own clip, large, with the cover frame marked. COLOUR: white, ink, one blue for actions.
-   TYPE: system UI, four sizes. LAYOUT: one column, steps top to bottom. */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111315);--ink:light-dark(#15181c,#eef0f2);--muted:light-dark(#5d6670,#9aa4ae);--line:light-dark(#e3e6ea,#2a2f35);--card:light-dark(#f5f7f9,#1a1d21);--act:light-dark(#0a66d8,#4b9bff);--ok:light-dark(#137a3a,#4cc27a);--bad:light-dark(#b42318,#ff7a6e)}
+/* VOICE: a quiet, capable phone tool. IDEA: the iOS Live badge, concentric rings.
+   PICTURE: your own clip, large, with the trim range under it. COLOUR: white or near-black, ink, one warm yellow accent.
+   TYPE: system UI. LAYOUT: one column on phones, two output cards side by side on wide screens. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0d10);--ink:light-dark(#121417,#eef0f3);--muted:light-dark(#5b636d,#9aa3ad);--line:light-dark(#e4e7eb,#23272d);--card:light-dark(#f5f6f8,#15181c);--act:light-dark(#121417,#f3c623);--actInk:light-dark(#ffffff,#121417);--accent:#f3c623;--bad:light-dark(#b42318,#ff7a6e)}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
-main{max-width:640px;margin:0 auto;padding:20px 16px 60px}
-h1{font-size:30px;line-height:1.1;margin:8px 0 6px}
-h2{font-size:20px;margin:28px 0 8px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:760px;margin:0 auto;padding:24px 16px 48px}
+header{display:flex;gap:14px;align-items:center;margin:4px 0 8px}
+.mark{flex:none;width:44px;height:44px}
+h1{font-size:30px;line-height:1.05;margin:0}
+h2{font-size:20px;line-height:1.2;margin:0 0 10px}
 p{margin:6px 0}.muted{color:var(--muted);font-size:15px}
-.step{border-top:1px solid var(--line);padding-top:6px}
-button,.btn,label.pick{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;border:0;border-radius:14px;background:var(--act);color:#fff;font:600 17px/1.2 inherit;margin:10px 0;cursor:pointer;text-decoration:none;padding:0 16px;text-align:center}
+.lead{color:var(--muted);margin:0 0 20px}
+section{border-top:1px solid var(--line);padding:20px 0 8px}
+button,.btn,label.pick{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:52px;border:0;border-radius:14px;background:var(--act);color:var(--actInk);font:600 17px/1.2 inherit;margin:10px 0;cursor:pointer;text-decoration:none;padding:0 16px;text-align:center}
 button.sec,.btn.sec{background:var(--card);color:var(--ink);border:1px solid var(--line)}
-button:disabled{opacity:.45}
-button:focus-visible,.btn:focus-visible,label.pick:focus-within{outline:3px solid var(--act);outline-offset:3px}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,.btn:focus-visible,label.pick:focus-within,select:focus-visible,input[type=range]:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
-video{width:100%;max-height:60vh;border-radius:14px;background:#000;display:block}
-input[type=range]{width:100%;height:44px}
-.row{display:flex;justify-content:space-between;gap:12px;font-size:15px;color:var(--muted)}
-.status{font-size:15px;padding:10px 12px;border-radius:10px;background:var(--card);margin:10px 0}
-.status.err{color:var(--bad)}.status.good{color:var(--ok)}
-ol{padding-left:22px;margin:6px 0}li{margin:4px 0}
-.test{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 14px 6px;margin:12px 0}
-.test h3{margin:0 0 4px;font-size:17px}
-.verdict{display:flex;gap:8px;margin:8px 0}
-.verdict button{min-height:44px;margin:0;font-size:15px}
-.verdict button[aria-pressed=true]{background:var(--act);color:#fff}
-pre{white-space:pre-wrap;word-break:break-word;font-size:13px;background:var(--card);padding:12px;border-radius:10px;border:1px solid var(--line)}
-img.cover{width:96px;border-radius:10px;border:1px solid var(--line);float:right;margin:0 0 8px 12px}
-[hidden]{display:none!important}
+video{width:100%;max-height:62vh;border-radius:16px;background:#000;display:block}
+.ctl{margin:14px 0 4px}
+.ctl .row{display:flex;justify-content:space-between;gap:12px;font-size:15px}
+.ctl .row b{font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{width:100%;height:40px;accent-color:var(--accent)}
+.outs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
+.card h2{display:flex;align-items:center;gap:8px}
+.tag{font:700 11px/1 inherit;letter-spacing:.02em;border:1.5px solid currentColor;border-radius:6px;padding:3px 5px}
+ol{padding-left:22px;margin:8px 0}li{margin:4px 0}
 .opts{display:flex;gap:12px}.opts label{flex:1;font-size:15px;color:var(--muted)}
-select{display:block;width:100%;min-height:44px;font:16px inherit;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 10px;margin-top:4px}
-img.gifprev{display:block;max-width:100%;border-radius:14px;margin:10px auto}
+select{display:block;width:100%;min-height:44px;font:16px inherit;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;margin-top:4px}
+.status{font-size:15px;padding:10px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--line);margin:10px 0}
+.status.err{color:var(--bad)}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+img.prev{display:block;max-width:100%;max-height:50vh;border-radius:12px;margin:10px auto}
+.done{border-top:1px solid var(--line);margin-top:12px;padding-top:4px}
+footer{border-top:1px solid var(--line);margin-top:28px;padding-top:14px;font-size:14px;color:var(--muted)}
+footer a{color:inherit}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
 </head>
 <body>
 <main>
+<header>
+<svg class="mark" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-dasharray="2.6 3.2"/><circle cx="22" cy="22" r="12.5" fill="none" stroke="var(--accent)" stroke-width="2.5"/><circle cx="22" cy="22" r="5.5" fill="var(--accent)"/></svg>
 <h1>Live Photo Maker</h1>
-<p class="muted"><a href="lab.html">Live Photo lab</a> (diagnostics) · Turns a short video into a Live Photo on this phone. Nothing is uploaded. Best with a 1 to 3 second clip with a clear subject (a person, pet or object), so Messages can make a sticker from it.</p>
+</header>
+<p class="lead">Turn a short video into a Live Photo (which Messages can turn into an animated sticker) or a GIF. Everything runs on this phone. Nothing is uploaded.</p>
 
-<section class="step">
-<h2>1. Pick a short video</h2>
-<label class="pick">Choose video<input id="file" type="file" accept="video/*"></label>
-<div id="pickInfo" class="muted"></div>
+<section>
+<label class="pick">Choose a video<input id="file" type="file" accept="video/*"></label>
+<p id="pickInfo" class="muted"></p>
 </section>
 
-<section class="step" id="coverStep" hidden>
-<h2>2. Trim the clip and choose the cover</h2>
+<section id="trimStep" hidden>
+<h2>Trim</h2>
 <video id="vid" playsinline muted controls preload="auto"></video>
-<label class="row" for="start"><span>Start</span><b id="startLabel">0.00 s</b></label>
-<input id="start" type="range" min="0" max="0" step="0.01" value="0">
-<label class="row" for="len"><span>Length (10 s max, 1 to 3 s for stickers)</span><b id="lenLabel">3.00 s</b></label>
-<input id="len" type="range" min="0.5" max="10" step="0.05" value="3">
-<label class="row" for="cover"><span>Cover frame, from the clip start</span><b id="coverLabel">0.00 s</b></label>
-<input id="cover" type="range" min="0" max="3" step="0.01" value="0">
-<p class="muted">The cut starts at the nearest keyframe at or before your start, so it can begin a little early. First frame is the safest cover.</p>
+<div class="ctl"><label class="row" for="start"><span>Start</span><b id="startLabel">0.00 s</b></label><input id="start" type="range" min="0" max="0" step="0.01" value="0"></div>
+<div class="ctl"><label class="row" for="len"><span>Length, up to 10 s</span><b id="lenLabel">3.00 s</b></label><input id="len" type="range" min="0.5" max="10" step="0.05" value="3"></div>
+<p class="muted">For stickers, 1 to 3 seconds of a clear subject (a person, pet or object) works best. Cuts start at the nearest keyframe, so a clip can begin a fraction of a second early.</p>
+</section>
+
+<section id="outStep" hidden>
+<div class="outs">
+
+<div class="card">
+<h2><span class="tag">LIVE</span> Live Photo</h2>
+<div class="ctl"><label class="row" for="cover"><span>Cover frame</span><b id="coverLabel">+0.00 s</b></label><input id="cover" type="range" min="0" max="3" step="0.01" value="0"></div>
+<p class="muted">The first frame is the safest cover.</p>
 <button id="build">Make Live Photo</button>
-<div id="buildStatus" class="status" hidden></div>
-</section>
-
-<section class="step" id="saveStep" hidden>
-<h2>3. Save it to Photos</h2>
-<img id="coverImg" class="cover" alt="Cover frame">
+<div id="liveStatus" class="status" hidden></div>
+<div id="liveDone" class="done" hidden>
 <a id="zipLink" class="btn" download>Save Live Photo</a>
-<ol class="muted"><li>Tap <b>Save Live Photo</b>, then Download.</li><li>Open Files, then Downloads, and tap the zip. It unpacks into a .pvt item.</li><li>Tap the .pvt item, tap Share, then <b>Save to Photos</b>.</li></ol>
-<p class="muted">Photos shows it with a LIVE badge. You can delete the zip and the .pvt from Downloads afterwards.</p>
-<div class="test"><h3>Did it save as one Live Photo?</h3><div class="verdict" data-t="Save"></div></div>
+<ol class="muted">
+<li>Tap <b>Download</b>.</li>
+<li>Open <b>Files</b>, then <b>Downloads</b>, and tap the zip.</li>
+<li>Tap the new <b>.pvt</b> item, tap Share, then <b>Save to Photos</b>.</li>
+</ol>
+<p class="muted">To make a sticker: in Messages tap <b>+</b>, <b>Stickers</b>, the big <b>+</b>, then <b>Live</b>, and pick it.</p>
+</div>
+</div>
 
-<h2>4. Make it a sticker</h2>
-<ol class="muted"><li>Open Messages and any conversation.</li><li>Tap +, then Stickers, then the large +.</li><li>Tap Live, pick the new Live Photo, tap Add Sticker.</li></ol>
-<div class="test"><h3>Did the sticker move?</h3><div class="verdict" data-t="Sticker"></div></div>
-
-<h2>5. Send me the results</h2>
-<p class="muted">Copy this and paste it in our chat.</p>
-<pre id="report"></pre>
-<button id="copy" class="sec">Copy results</button>
-</section>
-<section class="step" id="gifStep" hidden>
-<h2>Or make a GIF from the same clip</h2>
+<div class="card">
+<h2><span class="tag">GIF</span> GIF</h2>
 <div class="opts">
-<label for="gifW">Width<select id="gifW"><option value="320">320 px</option><option value="480" selected>480 px</option><option value="640">640 px</option></select></label>
-<label for="gifFps">Frame rate<select id="gifFps"><option value="10">10 fps</option><option value="15" selected>15 fps</option><option value="20">20 fps</option></select></label>
+<label for="gifW">Width<select id="gifW"><option value="240">240 px</option><option value="360" selected>360 px</option><option value="480">480 px</option><option value="640">640 px</option></select></label>
+<label for="gifFps">Frame rate<select id="gifFps"><option value="10">10 fps</option><option value="12" selected>12 fps</option><option value="15">15 fps</option><option value="20">20 fps</option></select></label>
 </div>
 <p class="muted" id="gifEst"></p>
-<button id="makeGif" class="sec">Make GIF</button>
-<div id="gifStatus" class="status" hidden></div>
-<div id="gifOut" hidden>
-<img id="gifImg" alt="GIF preview" class="gifprev">
+<button id="makeGif">Make GIF</button>
+<div id="gifStatus" class="status" hidden><span id="gifMsg"></span><div class="bar"><i id="gifBar"></i></div></div>
+<div id="gifDone" class="done" hidden>
+<img id="gifImg" alt="GIF preview" class="prev">
 <button id="shareGif">Save GIF</button>
-<p class="muted">Choose <b>Save Image</b> in the share sheet. GIFs play in Photos and in Messages.</p>
-<a id="gifLink" class="btn sec" download>Download GIF instead</a>
+<p class="muted">Choose <b>Save Image</b> in the share sheet.</p>
+<a id="gifLink" class="btn sec" download>Download instead</a>
+</div>
+</div>
+
 </div>
 </section>
 
+<footer>Free and open source. <a href="https://github.com/sfj68/live-photo-maker">Source on GitHub</a> · <a href="lab.html">Diagnostics</a></footer>
 </main>
 
 <script type="module">
-import { buildLiveMov, trimVideo, addAppleExif, zipStore, pvtPlist } from './livephoto.js?v=5';
-import { estimateGifBytes } from './gif.js?v=1';
+import { buildLiveMov, trimVideo, addAppleExif, zipStore, pvtPlist } from './livephoto.js?v=7';
+import { estimateGifBytes } from './gif.js?v=2';
 {
 const $ = id => document.getElementById(id);
 const vid = $('vid'), cover = $('cover'), startEl = $('start'), lenEl = $('len');
-const clip = () => { const st = Number(startEl.value); return { st, len: Math.min(Number(lenEl.value), vid.duration - st) }; };
-const state = { file: null, jpgFile: null, movFile: null, uuid: '', results: {}, log: [], info: {} };
-const log = m => { state.log.push(m); render(); };
+const state = { file: null, gifFile: null, zipUrl: null, gifUrl: null };
+const mb = b => (b / 1e6 < 0.1 ? '<0.1' : (b / 1e6).toFixed(1)) + ' MB';
+const clip = () => { const st = Number(startEl.value); return { st, len: Math.max(0.1, Math.min(Number(lenEl.value), (vid.duration || 0) - st)) }; };
+const setStatus = (el, msg, err) => { el.hidden = false; el.classList.toggle('err', !!err); el.textContent = msg; };
+const resetOutputs = () => { $('liveDone').hidden = true; $('liveStatus').hidden = true; $('gifDone').hidden = true; $('gifStatus').hidden = true; };
 
-for (const el of document.querySelectorAll('.verdict')) {
-  const t = el.dataset.t;
-  for (const v of ['Worked', 'Two items', 'Failed']) {
-    const b = document.createElement('button'); b.className = 'sec'; b.textContent = t === 'Sticker' ? ({ 'Worked': 'Moved', 'Two items': 'Still only', 'Failed': 'Could not add' })[v] : ({ 'Worked': 'Yes', 'Two items': 'Two items', 'Failed': 'Error' })[v];
-    b.setAttribute('aria-pressed', 'false');
-    b.onclick = () => { state.results[t] = b.textContent; for (const x of el.children) x.setAttribute('aria-pressed', String(x === b)); render(); };
-    el.append(b);
-  }
-}
-
-function render() {
-  const r = state.results;
-  $('report').textContent = [
-    'Live Photo Maker v6',
-    'Device: ' + navigator.userAgent,
-    'Video: ' + (state.info.video || '-'),
-    'Cover: ' + (state.info.cover || '-'),
-    'Saved as one Live Photo: ' + (r.Save || '-'),
-    'GIF: ' + (state.info.gif || '-'),
-    'Sticker moved: ' + (r.Sticker || '-'),
-    ...state.log.slice(-6).map(l => 'Log: ' + l),
-  ].join('\n');
-}
-render();
-
-const status = (msg, kind = '') => { const s = $('buildStatus'); s.hidden = false; s.className = 'status ' + kind; s.textContent = msg; };
-
+// ---------- pick + trim ----------
 $('file').onchange = () => {
   const f = $('file').files[0]; if (!f) return;
   state.file = f;
-  $('pickInfo').textContent = `${f.name} · ${(f.size / 1e6).toFixed(1)} MB · ${f.type || 'unknown type'}`;
+  $('pickInfo').textContent = `${f.name} · ${mb(f.size)}`;
+  if (vid.src) URL.revokeObjectURL(vid.src);
   vid.src = URL.createObjectURL(f);
-  $('coverStep').hidden = false; $('saveStep').hidden = true; $('gifStep').hidden = false; $('gifOut').hidden = true;
+  $('trimStep').hidden = false; $('outStep').hidden = false; resetOutputs();
 };
 const syncSliders = () => {
   const { st, len } = clip();
   lenEl.max = Math.min(10, Math.max(0.5, vid.duration - st)).toFixed(2);
   cover.max = Math.max(0, len - 0.05).toFixed(2); if (Number(cover.value) > Number(cover.max)) cover.value = cover.max;
-  $('startLabel').textContent = st.toFixed(2) + ' s'; $('lenLabel').textContent = len.toFixed(2) + ' s'; $('coverLabel').textContent = Number(cover.value).toFixed(2) + ' s';
+  $('startLabel').textContent = st.toFixed(2) + ' s'; $('lenLabel').textContent = len.toFixed(2) + ' s'; $('coverLabel').textContent = '+' + Number(cover.value).toFixed(2) + ' s';
+  gifEst();
 };
 vid.onloadedmetadata = () => {
-  startEl.max = Math.max(0, vid.duration - 0.5).toFixed(2); startEl.value = 0; lenEl.value = Math.min(3, vid.duration).toFixed(2); cover.value = 0;
-  syncSliders();
-  state.info.video = `${state.file.name}, ${state.file.type}, ${vid.videoWidth}x${vid.videoHeight}, ${vid.duration.toFixed(2)} s, ${(state.file.size / 1e6).toFixed(1)} MB`;
-  render();
+  startEl.max = Math.max(0, vid.duration - 0.5).toFixed(2); startEl.value = 0;
+  lenEl.value = Math.min(3, vid.duration).toFixed(2); cover.value = 0; syncSliders();
 };
-startEl.oninput = () => { syncSliders(); vid.currentTime = clip().st; };
-lenEl.oninput = () => { syncSliders(); vid.currentTime = Math.max(0, clip().st + clip().len - 0.05); };
-cover.oninput = () => { syncSliders(); vid.currentTime = clip().st + Number(cover.value); };
+startEl.oninput = () => { syncSliders(); vid.currentTime = clip().st; resetOutputs(); };
+lenEl.oninput = () => { syncSliders(); vid.currentTime = Math.max(0, clip().st + clip().len - 0.05); resetOutputs(); };
+cover.oninput = () => { syncSliders(); vid.currentTime = clip().st + Number(cover.value); $('liveDone').hidden = true; };
 vid.ontimeupdate = () => { if (vid.paused) return; const { st, len } = clip(); if (vid.currentTime > st + len || vid.currentTime < st - 0.3) vid.currentTime = st; };
 
 const seek = t => new Promise(res => { const done = () => { vid.removeEventListener('seeked', done); res(); }; vid.addEventListener('seeked', done); vid.currentTime = t; setTimeout(done, 1500); });
 const nextFrame = () => new Promise(res => vid.requestVideoFrameCallback ? vid.requestVideoFrameCallback(() => res()) : setTimeout(res, 120));
+const settle = () => Promise.race([nextFrame(), new Promise(r => setTimeout(r, 200))]);
+const wake = async () => { try { await vid.play(); vid.pause(); } catch {} };
 
+// ---------- Live Photo ----------
 $('build').onclick = async () => {
+  const st = $('liveStatus');
   try {
-    $('build').disabled = true; status('Cutting the clip…');
-    const { st, len } = clip();
-    const trimmed = await trimVideo(state.file, st, st + len);
+    $('build').disabled = true; $('liveDone').hidden = true;
+    setStatus(st, 'Cutting the clip…');
+    const { st: s0, len } = clip();
+    const trimmed = await trimVideo(state.file, s0, s0 + len);
     const t = Math.min(Number(cover.value), Math.max(0, trimmed.duration - 0.05));
-    status('Grabbing the cover frame…');
-    try { await vid.play(); vid.pause(); } catch {}
+    setStatus(st, 'Grabbing the cover frame…');
+    await wake();
     const at = trimmed.start + t;
-    await seek(at === 0 ? 0.001 : at); await Promise.race([nextFrame(), new Promise(r => setTimeout(r, 300))]);
+    await seek(at === 0 ? 0.001 : at); await settle();
     const c = document.createElement('canvas'); c.width = vid.videoWidth; c.height = vid.videoHeight;
     c.getContext('2d').drawImage(vid, 0, 0, c.width, c.height);
     const jpgBlob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
     if (!jpgBlob) throw new Error('Could not capture the cover frame');
-    state.uuid = crypto.randomUUID().toUpperCase();
-    const now = new Date();
-    const jpg = addAppleExif(new Uint8Array(await jpgBlob.arrayBuffer()), state.uuid, c.width, c.height, now);
-    status('Writing the Live Photo video…');
-    const { blob: movBlob } = await buildLiveMov(trimmed.blob, { uuid: state.uuid, coverSeconds: t, date: now });
+    const uuid = crypto.randomUUID().toUpperCase(), now = new Date();
+    const jpg = addAppleExif(new Uint8Array(await jpgBlob.arrayBuffer()), uuid, c.width, c.height, now);
+    setStatus(st, 'Writing the Live Photo…');
+    const { blob: movBlob } = await buildLiveMov(trimmed.blob, { uuid, coverSeconds: t, date: now });
     const stem = 'IMG_' + String(Math.floor(Math.random() * 9000) + 1000);
-    state.jpgFile = new File([jpg], stem + '.JPG', { type: 'image/jpeg' });
-    state.movFile = new File([movBlob], stem + '.MOV', { type: 'video/quicktime' });
-    state.info.cover = `clip ${trimmed.start.toFixed(2)} to ${(trimmed.start + trimmed.duration).toFixed(2)} s, cover +${t.toFixed(2)} s, ${c.width}x${c.height}, id ${state.uuid}`;
-    $('coverImg').src = URL.createObjectURL(state.jpgFile);
-
-    status('Packing the zip…');
-    const movBytes = new Uint8Array(await movBlob.arrayBuffer());
     const zip = zipStore([
       { name: stem + '.pvt/' },
       { name: `${stem}.pvt/${stem}.JPG`, data: jpg },
-      { name: `${stem}.pvt/${stem}.MOV`, data: movBytes },
+      { name: `${stem}.pvt/${stem}.MOV`, data: new Uint8Array(await movBlob.arrayBuffer()) },
       { name: `${stem}.pvt/metadata.plist`, data: new TextEncoder().encode(pvtPlist) },
     ]);
-    $('zipLink').href = URL.createObjectURL(zip); $('zipLink').download = stem + '.pvt.zip';
-
-    const both = { files: [state.jpgFile, state.movFile] };
-    const can = !!navigator.canShare && (() => { try { return navigator.canShare(both); } catch { return false; } })();
-    state.info.share = `share=${typeof navigator.share}, canShare(both)=${can}`;
-    status(`Ready. Photo ${(jpg.length / 1e3).toFixed(0)} KB, video ${(movBlob.size / 1e6).toFixed(1)} MB.`, 'good');
-    $('saveStep').hidden = false; $('saveStep').scrollIntoView({ behavior: 'smooth' });
-    render();
-  } catch (e) { status('Error: ' + e.message, 'err'); log('build error: ' + e.message); }
+    if (state.zipUrl) URL.revokeObjectURL(state.zipUrl);
+    state.zipUrl = URL.createObjectURL(zip);
+    $('zipLink').href = state.zipUrl; $('zipLink').download = stem + '.pvt.zip';
+    setStatus(st, `Ready: ${trimmed.duration.toFixed(1)} s, ${mb(zip.size)}.`);
+    $('liveDone').hidden = false;
+  } catch (e) { setStatus(st, 'Something went wrong: ' + e.message, true); console.error(e); }
   finally { $('build').disabled = false; }
 };
 
-async function share(files, label) {
-  if (!navigator.share) { log(label + ': navigator.share not available'); alertBox(label, 'This browser has no share sheet. Use Safari on iPhone.'); return; }
-  try { await navigator.share({ files }); log(label + ': share sheet closed'); }
-  catch (e) { log(label + ': ' + e.name + ' ' + e.message); if (e.name !== 'AbortError') alertBox(label, e.name + ': ' + e.message); }
-}
-function alertBox(label, msg) { const s = document.createElement('div'); s.className = 'status err'; s.textContent = `${label}: ${msg}`; document.activeElement?.closest('.test')?.append(s); }
-$('zipLink').onclick = () => log('zip download tapped');
 // ---------- GIF ----------
-const gifSize = () => { const w = Math.min(Number($('gifW').value), vid.videoWidth || 480); return { w, h: Math.round(w * (vid.videoHeight || 1) / (vid.videoWidth || 1) / 2) * 2 }; };
-const gifEst = () => { if (!vid.duration) return; const { w, h } = gifSize(), n = Math.ceil(clip().len * Number($('gifFps').value)); $('gifEst').textContent = `${n} frames, ${w} x ${h}. Roughly ${(estimateGifBytes(w, h, n) / 1e6).toFixed(1)} MB.`; };
-for (const el of [$('gifW'), $('gifFps'), startEl, lenEl]) el.addEventListener('input', gifEst);
-vid.addEventListener('loadedmetadata', gifEst);
-const gstatus = (m, err) => { const s = $('gifStatus'); s.hidden = false; s.className = 'status' + (err ? ' err' : ''); s.textContent = m; };
+const gifSize = () => { const vw = vid.videoWidth || 1, vh = vid.videoHeight || 1, w = Math.min(Number($('gifW').value), vw); return { w, h: Math.max(2, Math.round(w * vh / vw / 2) * 2) }; };
+function gifEst() { if (!vid.duration) return; const { w, h } = gifSize(), n = Math.max(1, Math.round(clip().len * Number($('gifFps').value))); $('gifEst').textContent = `${n} frames at ${w} × ${h}. Up to about ${mb(estimateGifBytes(w, h, n))}; less if the background holds still.`; }
+for (const el of [$('gifW'), $('gifFps')]) el.addEventListener('input', () => { gifEst(); $('gifDone').hidden = true; });
+const gprog = (msg, p) => { $('gifStatus').hidden = false; $('gifStatus').classList.remove('err'); $('gifMsg').textContent = msg; $('gifBar').style.width = Math.round(p * 100) + '%'; };
 $('makeGif').onclick = async () => {
-  $('makeGif').disabled = true; $('gifOut').hidden = true;
+  $('makeGif').disabled = true; $('gifDone').hidden = true;
   try {
     const { st, len } = clip(), fps = Number($('gifFps').value), { w, h } = gifSize(), n = Math.max(1, Math.round(len * fps));
     const c = document.createElement('canvas'); c.width = w; c.height = h; const ctx = c.getContext('2d', { willReadFrequently: true });
-    try { await vid.play(); vid.pause(); } catch {}
+    await wake();
     const frames = [];
     for (let i = 0; i < n; i++) {
-      gstatus(`Grabbing frames ${i + 1} of ${n}…`);
-      await seek(Math.max(0.001, st + i / fps)); await Promise.race([nextFrame(), new Promise(r => setTimeout(r, 150))]);
-      ctx.drawImage(vid, 0, 0, w, h); const img = ctx.getImageData(0, 0, w, h);
-      frames.push({ data: img.data.buffer, width: w, height: h });
+      gprog(`Reading frames, ${i + 1} of ${n}`, (i + 1) / n * 0.5);
+      await seek(Math.max(0.001, st + i / fps)); await settle();
+      ctx.drawImage(vid, 0, 0, w, h);
+      frames.push({ data: ctx.getImageData(0, 0, w, h).data.buffer, width: w, height: h });
     }
-    gstatus('Encoding the GIF…');
+    gprog('Encoding', 0.5);
     const bytes = await new Promise((res, rej) => {
-      const wk = new Worker(new URL('./gif-worker.js?v=1', import.meta.url), { type: 'module' });
-      wk.onmessage = ({ data }) => { if (data.progress) gstatus(`Encoding the GIF… ${Math.round(data.progress * 100)}%`); else if (data.error) { rej(new Error(data.error)); wk.terminate(); } else if (data.bytes) { res(data.bytes); wk.terminate(); } };
-      wk.onerror = e => { rej(new Error(e.message || 'Worker failed')); wk.terminate(); };
+      const wk = new Worker(new URL('./gif-worker.js?v=2', import.meta.url), { type: 'module' });
+      wk.onmessage = ({ data }) => {
+        if (data.progress) gprog('Encoding', 0.5 + data.progress * 0.5);
+        else if (data.error) { rej(new Error(data.error)); wk.terminate(); }
+        else if (data.bytes) { res(data.bytes); wk.terminate(); }
+      };
+      wk.onerror = e => { rej(new Error(e.message || 'The encoder stopped')); wk.terminate(); };
       wk.postMessage({ frames, fps }, frames.map(f => f.data));
     });
     const name = 'GIF_' + String(Math.floor(Math.random() * 9000) + 1000) + '.gif';
     state.gifFile = new File([bytes], name, { type: 'image/gif' });
-    const url = URL.createObjectURL(state.gifFile);
-    $('gifImg').src = url; $('gifLink').href = url; $('gifLink').download = name;
-    $('gifOut').hidden = false;
-    state.info.gif = `${n} frames, ${w}x${h}, ${fps} fps, ${(bytes.length / 1e6).toFixed(2)} MB`;
-    gstatus(`Done: ${(bytes.length / 1e6).toFixed(1)} MB.`); render();
-  } catch (e) { gstatus('Error: ' + e.message, true); log('gif error: ' + e.message); }
+    if (state.gifUrl) URL.revokeObjectURL(state.gifUrl);
+    state.gifUrl = URL.createObjectURL(state.gifFile);
+    $('gifImg').src = state.gifUrl; $('gifLink').href = state.gifUrl; $('gifLink').download = name;
+    gprog(`Ready: ${n} frames, ${mb(bytes.length)}.`, 1);
+    $('gifDone').hidden = false;
+  } catch (e) { $('gifStatus').hidden = false; $('gifStatus').classList.add('err'); $('gifMsg').textContent = 'Something went wrong: ' + e.message; console.error(e); }
   finally { $('makeGif').disabled = false; }
 };
 $('shareGif').onclick = async () => {
-  try { await navigator.share({ files: [state.gifFile] }); log('gif shared'); }
-  catch (e) { if (e.name !== 'AbortError') { log('gif share: ' + e.name); $('gifLink').click(); } }
+  if (!navigator.share) { $('gifLink').click(); return; }
+  try { await navigator.share({ files: [state.gifFile] }); }
+  catch (e) { if (e.name !== 'AbortError') $('gifLink').click(); }
 };
-
-$('copy').onclick = async () => { try { await navigator.clipboard.writeText($('report').textContent); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Select the text above and copy it'; } };
 }
 </script>
 </body>
